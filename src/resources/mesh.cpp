@@ -48,6 +48,7 @@ void decodeSubMeshAt(SubMesh& s, View d, View data, size_t b) {
         case 3: case 4: case 5: { auto& u = s.uv[a.semantic - 3]; u.resize(vc); for (uint32_t v = 0; v < vc; ++v) u[v] = {out[v].x, out[v].y}; } break;
         case 9: s.joints.resize(vc); for (uint32_t v = 0; v < vc; ++v) s.joints[v] = {uint16_t(out[v].x), uint16_t(out[v].y), uint16_t(out[v].z), uint16_t(out[v].w)}; break;
         case 10: s.weights.resize(vc); for (uint32_t v = 0; v < vc; ++v) s.weights[v] = {out[v].x, out[v].y, out[v].z, 1 - (out[v].x + out[v].y + out[v].z)}; break; // original VS: w3 = 1 - (w0+w1+w2)
+        case 11: s.color = std::move(out); break; // painted layer blend; the original vertex shader passes it on as TEXCOORD5
         default: break; } // other semantics stay described in `attributes`; raw bytes remain in the source resource
     }
     if (!s.joints.empty() && s.weights.empty()) s.weights.assign(vc, {1, 0, 0, 0});

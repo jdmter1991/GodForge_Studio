@@ -20,6 +20,8 @@ Run `godforge` without arguments for every command. Examples:
     godforge export-ja kratos --profile own --out kratos.pk3
     godforge export-package kratos --out kratos_package
     godforge validate kratos_package
+    godforge render-level for200_house --out house.png
+    godforge export-level for200_house --radius 25 --out house.glb
 
 Presets: `kratos`, `atreus`, `thor`, `zeus`, `youngkratos`. Any other model is addressed as `<wad> <model>`.
 

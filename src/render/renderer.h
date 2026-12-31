@@ -10,7 +10,7 @@ template <class T> using Com = Microsoft::WRL::ComPtr<T>;
 enum class ShadingSource { Original, Fallback, Custom };
 /// User-supplied replacement for one material. Empty paths keep the game's own map where it has one (normal) or a constant.
 struct MaterialOverride { fs::path color, normal, roughness; float roughnessValue = .6f, metalness = 0, alphaCutoff = .1f; bool useOriginalNormal = true; };
-struct Vertex { V3 p, n; V4 t; V2 uv0, uv1; uint16_t j[4]; float w[4]; };
+struct Vertex { V3 p, n; V4 t; V2 uv0, uv1; uint16_t j[4]; float w[4]; V4 c{0, 0, 0, 0}; /* painted layer blend */ };
 struct GpuTexture { Com<ID3D11ShaderResourceView> srv; uint32_t w = 0, h = 0, mips = 0; DXGI_FORMAT format{}; std::string name, source; };
 /// The game cuts hair, fur and cloth edges out in a separate depth pass that runs its own original pixel shader.
 struct DepthStage { std::vector<uint64_t> keys; /* per binding: sampler number, or fingerprint of the buffer layout */ std::string name; ShaderInfo info; Com<ID3D11PixelShader> ps; Com<ID3D11VertexShader> vs, vsBake; Com<ID3D11InputLayout> il; std::array<ID3D11ShaderResourceView*, 128> srvs{}; };
@@ -30,7 +30,7 @@ struct Image { uint32_t w = 0, h = 0; std::vector<float> rgba; };
 struct BakeResult { Image albedo /* alpha = original cut-out coverage */, normal, orm, emissive, scatter; std::string material, shader; ShadingSource source; uint32_t covered = 0; bool hasAlpha = false; };
 class Renderer {
 public:
-    explicit Renderer(const Game&, ID3D11Device* shared = nullptr); ~Renderer();
+    V3 bakeEye{0, 0, 1}; /* level materials fade out close to the camera and are baked from further away */ explicit Renderer(const Game&, ID3D11Device* shared = nullptr); ~Renderer();
     ID3D11Device* device() const { return dev_.Get(); } ID3D11DeviceContext* context() const { return ctx_.Get(); }
     std::shared_ptr<RenderModel> upload(Model m); std::shared_ptr<GpuMaterial> material(const std::string& wad, const std::string& name); std::shared_ptr<GpuTexture> texture(const std::string& wad, const std::string& name);
     /// Replaces (or, with nullopt, restores) a material everywhere it is used.
@@ -49,7 +49,7 @@ private:
     struct GBuffer { uint32_t w = 0, h = 0; Target t[5]; Com<ID3D11Texture2D> depth; Com<ID3D11DepthStencilView> dsv; Com<ID3D11ShaderResourceView> depthSrv; };
     void ensure(GBuffer&, uint32_t w, uint32_t h); Target makeTarget(uint32_t w, uint32_t h, DXGI_FORMAT); void buildShaders(GpuMaterial&); void setFx(const CharacterFx&);
     void drawModels(const std::vector<std::shared_ptr<RenderModel>>&, const M44& view, const M44& proj, V3 eye, const ViewSettings&, GBuffer&, float shift, bool bake, int onlyMat, int uvSet); Com<ID3D11Buffer> cbuffer(const void*, size_t); void drawDepth(const std::vector<std::shared_ptr<RenderModel>>&, const M44& view, const M44& proj, V3 eye, GBuffer&, float sx, float sy); std::vector<float> bakeAlpha(RenderModel&, uint32_t material, uint32_t size, int uvSet); V2 uvOrigin(const RenderModel&, uint32_t material, int uvSet) const; void bindMaterial(GpuMaterial&, const M44& view, const M44& proj, V3 eye, uint32_t w, uint32_t h, bool depth = false);
-    uint32_t phase_ = 0; bool hard_ = false, shadowPass_ = false; float jx_ = 0, jy_ = 0; Com<ID3D11DepthStencilState> dsEqual_, dsCount_; std::map<uint64_t, Com<ID3D11Buffer>> passBuffers_; /* constant buffers shared by all materials of one pass */ Com<ID3D11ShaderResourceView> rtInfo_; Com<ID3D11BlendState> accum_, decalBlend_; Com<ID3D11DepthStencilState> dsRead_; Com<ID3D11RasterizerState> rsDecal_; Image read(ID3D11Texture2D*);
+    uint32_t phase_ = 0; bool hard_ = false, shadowPass_ = false; float jx_ = 0, jy_ = 0; Com<ID3D11DepthStencilState> dsEqual_, dsCount_, dsCountAll_; std::map<uint64_t, Com<ID3D11Buffer>> passBuffers_; /* constant buffers shared by all materials of one pass */ Com<ID3D11ShaderResourceView> rtInfo_; Com<ID3D11BlendState> accum_, decalBlend_; Com<ID3D11DepthStencilState> dsRead_; Com<ID3D11RasterizerState> rsDecal_; Image read(ID3D11Texture2D*);
     std::recursive_mutex cacheLock_; const Game& game_; Com<ID3D11Device> dev_; Com<ID3D11DeviceContext> ctx_; std::string adapter_; std::map<std::string, std::shared_ptr<GpuMaterial>> mats_; std::map<std::string, std::shared_ptr<GpuTexture>> tex_;
     GBuffer gb_[2], bakeGb_[2], shadow_; Target out_; Com<ID3D11SamplerState> smp_[6]; Com<ID3D11RasterizerState> rs_, rsWire_, rsShadow_; Com<ID3D11DepthStencilState> ds_, dsOff_; Com<ID3D11VertexShader> fsVs_, shadowVs_; Com<ID3D11PixelShader> resolvePs_, fallbackPs_, debugPs_; Com<ID3D11VertexShader> stdVs_; Com<ID3D11InputLayout> stdIl_; Com<ID3D11InputLayout> shadowIl_; Com<ID3D11Buffer> fxBuf_; Com<ID3D11ShaderResourceView> fxSrv_, white_, noise_;
 };

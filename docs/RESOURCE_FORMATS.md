@@ -19,4 +19,4 @@
 | 0x1D, 0x8198 | mesh vertex and index data | decoded |
 | 0x24, 0 | Lua 5.2 chunk | preserved, never executed |
 
-Meshes: Y up, metres, characters face -Z, clockwise winding (exporters flip it). The fourth skin weight is one minus the other three. Vertex semantics 8, 14 and 15 are unidentified.
+Meshes: Y up, metres, characters face -Z, clockwise winding (exporters flip it). The fourth skin weight is one minus the other three. Vertex semantic 11 (four bytes / 255) is the painted layer blend: the original `opaque_vs` copies it to TEXCOORD5. Semantics 8, 12, 13, 14 and 15 are unidentified. Levels: LEVELS.md.

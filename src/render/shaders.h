@@ -2,7 +2,7 @@
 namespace gf {
 // Shared vertex transform; reproduces the game's skinning maths (w3 = 1-(w0+w1+w2), unorm normals already expanded on load).
 inline const char* kVsCommon = R"(
-struct VIn { float3 p:POSITION; float3 n:NORMAL; float4 t:TANGENT; float2 uv0:TEXCOORD0; float2 uv1:TEXCOORD1; uint4 j:BLENDINDICES; float4 w:BLENDWEIGHT; uint id:SV_VertexID; uint inst:SV_InstanceID; };
+struct VIn { float3 p:POSITION; float3 n:NORMAL; float4 t:TANGENT; float2 uv0:TEXCOORD0; float2 uv1:TEXCOORD1; uint4 j:BLENDINDICES; float4 w:BLENDWEIGHT; float4 c:COLOR0; uint id:SV_VertexID; uint inst:SV_InstanceID; };
 cbuffer Frame : register(b0) { float4x4 gViewProj; float4x4 gPlace; float4 gShift; int4 gMode; };
 // Explicit rows: matrix packing flags are not applied to a bare StructuredBuffer<float4x4>.
 struct BoneRows { float4 r0, r1, r2, r3; };

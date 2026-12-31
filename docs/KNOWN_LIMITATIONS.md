@@ -8,4 +8,8 @@
 - Helheim Zeus and young Kratos have no original color texture.
 - JA: see the unchecked items in JA_EXPORT.md and NICJK_COMPATIBILITY.md. A character with GOW clips and 1024 textures is about 75 MB.
 - Reading the game from a slow disk dominates: a full Kratos package took over three minutes and about 1.3 GB.
+- Levels: the game's lights, fog, sky, water, particles and other transparent surfaces are not shown. Some decals write a layout that is not decoded and are left out.
+- Levels: snow the player walks through is shown untouched. The game draws its height map while running; ours is an even stand-in, so cover in Kratos's yard may differ from the game.
+- Levels: scripts choose between story versions of an object. GodForge hides the later one by its name (`_post` next to `_pre`); every version can be switched by hand.
+- Level export: surfaces that mix layers by painted vertex values keep the most common mix as texture and carry the rest as vertex colors, so moss or snow edges are softer than in the viewport. Emissive maps are not exported.
 - Only build GoW-4757534 was tested. Ragnarok is not supported.

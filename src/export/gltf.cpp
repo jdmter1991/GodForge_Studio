@@ -1,14 +1,9 @@
-#include "export/exscene.h"
+#include "export/glb.h"
 #include <algorithm>
 #include <fstream>
 #include <set>
 namespace gf {
-using json = nlohmann::json;
 namespace {
-struct Bin { std::vector<uint8_t> d; json views = json::array(), acc = json::array(); std::map<std::string, int> reuse;
-    int view(const void* p, size_t n, int target = 0) { while (d.size() & 3) d.push_back(0); json v{{"buffer", 0}, {"byteOffset", d.size()}, {"byteLength", n}}; if (target) v["target"] = target; auto b = static_cast<const uint8_t*>(p); d.insert(d.end(), b, b + n); views.push_back(v); return int(views.size()) - 1; }
-    int accessor(const void* p, size_t count, size_t stride, int comp, const char* type, int target = 0, const float* lo = nullptr, const float* hi = nullptr, int n = 3) { json a{{"bufferView", view(p, count * stride, target)}, {"componentType", comp}, {"count", count}, {"type", type}}; if (lo) { a["min"] = std::vector<float>(lo, lo + n); a["max"] = std::vector<float>(hi, hi + n); } acc.push_back(a); return int(acc.size()) - 1; } };
-std::vector<float> flat(const M44& m) { return {&m.m[0][0], &m.m[0][0] + 16}; } // row-vector rows are glTF columns
 json trs(const M44& l) { V3 t, s; Quat q; decompose(l, t, q, s); json j; if (len(t) > 0) j["translation"] = {t.x, t.y, t.z}; if (std::fabs(q.w) < .9999999f) j["rotation"] = {q.x, q.y, q.z, q.w}; if (std::fabs(s.x - 1) + std::fabs(s.y - 1) + std::fabs(s.z - 1) > 1e-5f) j["scale"] = {s.x, s.y, s.z}; return j; }
 }
 void writeGlb(const fs::path& path, const ExScene& x, const std::vector<ExClip>& clips, const GlbOptions& opt) {
@@ -31,6 +26,9 @@ void writeGlb(const fs::path& path, const ExScene& x, const std::vector<ExClip>&
             emit("translation", &t[0].x, 3, &rt.x, 1e-5f); emit("rotation", &q[0].x, 4, &rq.x, 1e-6f); emit("scale", &s[0].x, 3, &rs.x, 1e-4f); }
         if (!a["channels"].empty()) anims.push_back(a); }
     g["nodes"] = nodes; g["meshes"] = meshes; if (!mats.empty()) g["materials"] = mats; if (!images.empty()) { g["images"] = images; g["textures"] = textures; g["samplers"] = {{{"magFilter", 9729}, {"minFilter", 9987}, {"wrapS", 10497}, {"wrapT", 10497}}}; } if (!anims.empty()) g["animations"] = anims; g["scenes"] = {{{"name", x.label}, {"nodes", top}, {"extras", {{"godforge", x.meta}}}}}; if (!ext.empty()) g["extensionsUsed"] = ext;
+    saveGlb(path, g, b);
+}
+void saveGlb(const fs::path& path, json& g, Bin& b) {
     while (b.d.size() & 3) b.d.push_back(0); if (b.d.size() > 0xF0000000ull) throw std::runtime_error("this export is over the 4 GB GLB limit: choose fewer animations or smaller textures"); g["buffers"] = {{{"byteLength", b.d.size()}}}; g["bufferViews"] = b.views; g["accessors"] = b.acc;
     std::string t = g.dump(); while (t.size() & 3) t += ' '; if (path.has_parent_path()) fs::create_directories(path.parent_path()); std::ofstream o(path, std::ios::binary); uint32_t h[5] = {0x46546C67, 2, uint32_t(28 + t.size() + b.d.size()), uint32_t(t.size()), 0x4E4F534A}, k[2] = {uint32_t(b.d.size()), 0x004E4942}; o.write(reinterpret_cast<char*>(h), 20); o.write(t.data(), std::streamsize(t.size())); o.write(reinterpret_cast<char*>(k), 8); o.write(reinterpret_cast<const char*>(b.d.data()), std::streamsize(b.d.size())); if (!o) throw std::runtime_error("could not write " + utf8(path));
 }
