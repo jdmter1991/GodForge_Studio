@@ -15,6 +15,9 @@ private: std::vector<std::array<uint16_t, 7>> pool_; std::vector<uint32_t> index
 struct GlmVertex { V3 n, p; V2 uv; std::array<int, 4> bone{}; std::array<float, 4> weight{}; };
 struct GlmSurface { std::string name, shader; uint32_t flags = 0; int parent = -1; std::vector<GlmVertex> verts; std::vector<uint32_t> tris; };
 struct Glm { std::string name, anim; uint32_t bones = 0; std::vector<GlmSurface> surfaces; static Glm read(View, int lod = 0); std::vector<uint8_t> bytes() const; /* throws when an engine limit is exceeded */ };
+/// Static MD3 (one frame) with optional tags; positions are stored in 1/64 unit steps.
+struct Md3Tag { std::string name; M34 at; };
+std::vector<uint8_t> writeMd3(const std::string& name, const std::vector<GlmSurface>&, const std::vector<Md3Tag>& = {});
 /// Cuts a surface into pieces within the vertex, triangle and bone-reference limits.
 std::vector<GlmSurface> splitSurface(const GlmSurface&);
 }
