@@ -29,6 +29,7 @@ public:
     static std::vector<std::string> list(const Wad&);
 private: std::shared_ptr<Wad> wadp_; std::string wadName_, name_; View d_; std::unique_ptr<MappedFile> as_; std::vector<Act> acts_; RigLayout rig_;
 };
+std::vector<Act> parseActs(View anm, View streamFile);
 RigLayout decodeRigLayout(View anm, const Skeleton&);
 /// Writes channel transforms onto a copy of the bind pose and returns world matrices (scale is not inherited through segment-scale compensation; see docs).
 std::vector<M44> poseWorld(const Skeleton&, const RigLayout&, const AnimPose&);

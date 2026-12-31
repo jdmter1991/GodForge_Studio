@@ -11,7 +11,7 @@ float4x4 boneM(uint j) { BoneRows b = gBones[j]; return float4x4(b.r0, b.r1, b.r
 float4x4 skinM(VIn i) { return boneM(i.j.x)*i.w.x + boneM(i.j.y)*i.w.y + boneM(i.j.z)*i.w.z + boneM(i.j.w)*i.w.w; }
 float4 clipPos(float3 wp, VIn i, bool bake) {
   if (bake) { float2 uv = (gMode.x ? i.uv1 : i.uv0) - gPlace[0].xy; return float4((uv.x*gShift.z + gShift.x)/gShift.y*2-1, 1-(uv.y*gShift.z)/gShift.w*2, 0.5, 1); }
-  float4 c = mul(float4(wp,1), gViewProj); c.x += gShift.x * c.w; return c; }
+  float4 c = mul(float4(wp,1), gViewProj); c.xy += gShift.xy * c.w; return c; }
 )";
 inline const char* kFallbackPs = R"(
 Texture2D gDiffuse : register(t0); SamplerState s : register(s1);
@@ -29,7 +29,7 @@ POut main(PIn i) { POut o; float2 c = floor(i.uv.xy*16); float k = fmod(abs(c.x+
 inline const char* kFullscreenVs = R"(struct O{float4 p:SV_POSITION;float2 uv:TEXCOORD0;}; O main(uint i:SV_VertexID){O o;o.uv=float2((i<<1)&2,i&2);o.p=float4(o.uv*float2(2,-2)+float2(-1,1),0,1);return o;})";
 // Decodes the original G-buffer (see docs/SHADER_RESEARCH.md) and applies GodForge studio lighting.
 inline const char* kResolvePs = R"(
-Texture2D A0:register(t0); Texture2D N0:register(t1); Texture2D G0:register(t2); Texture2D E0:register(t3); Texture2D V0:register(t4); Texture2D<float> D0:register(t5); Texture2D A1:register(t6); Texture2D<float> Sh:register(t7); SamplerComparisonState sc:register(s0);
+Texture2D A0:register(t0); Texture2D N0:register(t1); Texture2D G0:register(t2); Texture2D E0:register(t3); Texture2D V0:register(t4); Texture2D<float> D0:register(t5); Texture2D A1:register(t6); Texture2D<float> Sh:register(t7); Texture2D<float> D1:register(t8); SamplerComparisonState sc:register(s0);
 cbuffer C:register(b0){float4x4 invVP; float4x4 shadowVP; float4 eye; float4 keyDir; float4 fillDir; float4 rimDir; float4 inten; float4 bg; int4 mode; float4 misc;};
 static const float PI=3.14159265;
 float D(float a,float nh){float a2=a*a;float d=nh*nh*(a2-1)+1;return a2/(PI*d*d+1e-7);} float V(float a,float nv,float nl){float a2=a*a;return .5/(nl*sqrt(nv*nv*(1-a2)+a2)+nv*sqrt(nl*nl*(1-a2)+a2)+1e-5);} float3 F(float3 f0,float vh){return f0+(max(saturate(50*f0.g),f0)-f0)*pow(1-vh,5);}
@@ -42,7 +42,10 @@ float3 light(float3 L,float3 c,float3 N,float3 Vv,float3 T,float3 alb,float3 f0,
  if(sm>=5){float tl=dot(T,L),tv=dot(T,Vv);float dif=saturate(sqrt(1-tl*tl))*saturate(nl*.5+.5);float th=dot(T,H);float sp=pow(sqrt(saturate(1-th*th)),lerp(120,14,r))*saturate(nl+.3);return c*sh*(alb/PI*dif*.75+f0*sp*1.2);}
  float3 sp=D(a,nh)*V(a,nv,saturate(nl))*F(f0,vh)*saturate(nl); float3 dif=saturate(nl)*sh; if(sm==1&&misc.y>0){float3 w=float3(.42,.16,.09)*saturate(sss*1.6+.25);dif=saturate((nl+w)/((1+w)*(1+w)))*lerp(float3(1,1,1)*sh,pow(max(sh,.001),float3(.55,.85,1)),.8);} return c*(alb/PI*dif+sp*sh);}
 float4 main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{int3 p=int3(pos.xy,0);float d=D0.Load(p);if(d>=1){float v=saturate(1-length(uv-.5)*.75);return float4(toS(bg.rgb*lerp(.55,1.15,v)),bg.a);}
- float4 a=A0.Load(p),b=A1.Load(p+int3(1,0,0)),n4=N0.Load(p),g=G0.Load(p),e=E0.Load(p);bool k=((uint(p.x)^uint(p.y))&1)!=0;float Co=(k?a.y:b.y)-.498039,Cg=(k?b.y:a.y)-.498039,Y=a.x; float3 q=float3(Y+Co-Cg,Y+Cg,Y-Co-Cg);float3 alb=saturate(q);alb*=alb;
+ float4 a=A0.Load(p),b=A1.Load(p+int3(1,0,0)),n4=N0.Load(p),g=G0.Load(p),e=E0.Load(p);bool k=((uint(p.x)^uint(p.y))&1)!=0;
+ // Dithered surfaces can differ between the two passes: take the missing chroma from whichever candidate lies closest in depth.
+ float d1=D1.Load(p+int3(1,0,0)),oc=d1<1?b.y:.498039,bd=d1<1?abs(d1-d):1e9;const int2 nb[4]={int2(1,0),int2(-1,0),int2(0,1),int2(0,-1)};if(bd>2e-5)for(int ni=0;ni<4;ni++){int3 q2=p+int3(nb[ni],0);float dd=D0.Load(q2);if(dd<1&&abs(dd-d)<bd){bd=abs(dd-d);oc=A0.Load(q2).y;}}
+ float Co=(k?a.y:oc)-.498039,Cg=(k?oc:a.y)-.498039,Y=a.x; float3 q=float3(Y+Co-Cg,Y+Cg,Y-Co-Cg);float3 alb=saturate(q);alb*=alb;
  float3 N=normalize(n4.xyz*2-1);float r=saturate(1-g.z);float ao=g.x;float metal=saturate(a.z);uint fl=uint(round(g.w*255));int sm=fl>>5;bool em=(fl&2)!=0;float f=.16*saturate(a.w)*saturate(a.w);float3 f0=lerp(f.xxx,max(alb,f),metal);float3 T=normalize(e.xyz*2-1+1e-5);float sss=sm==1?e.x:0;float3 emi=em?e.rgb*misc.x:0;
  if(mode.x==1)return float4(toS(alb),1);if(mode.x==2)return float4(N*.5+.5,1);if(mode.x==3)return float4(r.xxx,1);if(mode.x==4)return float4(toS(f0),1);if(mode.x==5)return float4(metal.xxx,1);if(mode.x==6)return float4(ao.xxx,1);if(mode.x==7)return float4(toS(aces(emi)),1);if(mode.x==8)return float4(sss.xxx,1);if(mode.x==9)return float4(hash3(sm*7+3),1);
  if(mode.x>=10)return float4(e.rgb*(saturate(dot(N,normalize(eye.xyz)))*.6+.4),1);

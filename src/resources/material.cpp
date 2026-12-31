@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "resources.h"
 #include <d3dcompiler.h>
 #include <d3d11shader.h>
@@ -29,7 +30,13 @@ ShaderInfo reflectShader(View b) {
     return s;
 }
 std::string disassembleShader(View b) { ComPtr<ID3DBlob> o; if (FAILED(D3DDisassemble(b.p, b.n, 0, nullptr, &o))) throw ParseError("D3DDisassemble failed"); return {static_cast<const char*>(o->GetBufferPointer()), o->GetBufferSize() ? o->GetBufferSize() - 1 : 0}; }
-// Shaders without scalar constants have no materialData cbuffer to report StartTexture; textures then follow viewData's three (shadow noise table, noise, characterFX).
-uint32_t materialTextureBase(const ShaderInfo& s) { if (auto it = s.cbTextureBase.find("ConstBuf__materialData"); it != s.cbTextureBase.end()) return it->second; if (auto it = s.cbTextureBase.find("ConstBuf__viewData"); it != s.cbTextureBase.end()) return it->second + 3; return ~0u; }
+// The compiler only reports StartTexture on constant buffers it kept. Order of evidence: materialData; viewData (its three textures precede the
+// material's); otherwise the engine's three table layouts, which start the material at register 11, 27 or 41 (verified on every shader that reports one).
+uint32_t materialTextureBase(const ShaderInfo& s) {
+    if (auto it = s.cbTextureBase.find("ConstBuf__materialData"); it != s.cbTextureBase.end()) return it->second;
+    if (auto it = s.cbTextureBase.find("ConstBuf__viewData"); it != s.cbTextureBase.end()) return it->second + 3;
+    uint32_t lowest = ~0u; for (auto& b : s.bindings) if (b.kind == D3D_SIT_TEXTURE && b.name.rfind("resourceTables__materialData.", 0) == 0) lowest = std::min(lowest, b.slot);
+    if (lowest == ~0u) return ~0u; for (uint32_t base : {41u, 27u, 11u}) if (lowest >= base) return base; return ~0u;
+}
 std::map<uint32_t, std::string> materialSlotNames(const ShaderInfo& s) { std::map<uint32_t, std::string> r; uint32_t base = materialTextureBase(s); static const std::string pre = "resourceTables__materialData."; for (auto& b : s.bindings) if (b.kind == D3D_SIT_TEXTURE && b.name.rfind(pre, 0) == 0 && b.slot >= base) r[b.slot - base] = b.name.substr(pre.size()); return r; }
 }

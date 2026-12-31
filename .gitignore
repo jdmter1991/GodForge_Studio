@@ -17,3 +17,7 @@ __pycache__/
 *.tga
 *.gfproj
 *.db
+
+*.pkl
+# local-only analysis scripts
+research/probe/
