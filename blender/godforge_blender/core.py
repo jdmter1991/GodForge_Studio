@@ -86,18 +86,39 @@ def bone_collections(arm):
     sets["Helpers"].is_visible = sets["Face"].is_visible = False
 
 
+def find_curve(action, path, index):
+    """F-curves live on the action up to Blender 4.3 and in per-slot channel bags since 4.4 (the old access is gone in 5.0)."""
+    if hasattr(action, "layers") and len(action.layers):
+        for layer in action.layers:
+            for strip in layer.strips:
+                for bag in getattr(strip, "channelbags", ()):
+                    curve = bag.fcurves.find(path, index=index)
+                    if curve is not None:
+                        return curve
+        return None
+    return action.fcurves.find(path, index=index) if hasattr(action, "fcurves") else None
+
+
+def set_action(owner, action):
+    """Assigns an action and, where Blender has them, the slot that carries this object's channels."""
+    data = owner.animation_data or owner.animation_data_create()
+    data.action = action
+    if hasattr(data, "action_slot") and data.action_slot is None and action.slots:
+        data.action_slot = action.slots[0]
+
+
 def in_place_copy(arm, action, bone_name):
     """Duplicates an action without the horizontal travel of the root-motion joint. The original action keeps it."""
     bone = arm.data.bones.get(bone_name)
     path = 'pose.bones["%s"].location' % bone_name
-    curves = [action.fcurves.find(path, index=i) for i in range(3)]
+    curves = [find_curve(action, path, i) for i in range(3)]
     if bone is None or any(c is None for c in curves):
         return None
     if max(len(c.keyframe_points) for c in curves) < 2:
         return None
     copy = action.copy(); copy.name = action.name + " (in place)"; copy.use_fake_user = True
     rest = bone.matrix_local.to_3x3(); inverse = rest.inverted()
-    curves = [copy.fcurves.find(path, index=i) for i in range(3)]
+    curves = [find_curve(copy, path, i) for i in range(3)]
     count = min(len(c.keyframe_points) for c in curves)
     first = None
     for k in range(count):
@@ -152,7 +173,7 @@ def build(path, in_place=True, context=None):
         if made and arm.animation_data:
             for t in arm.animation_data.nla_tracks:
                 t.mute = True
-            arm.animation_data.action = made[0]
+            set_action(arm, made[0])
             context.scene.frame_start, context.scene.frame_end = 0, int(made[0].frame_range[1])
     for i in bpy.data.images:
         if i.name in images and not i.packed_file and i.has_data:

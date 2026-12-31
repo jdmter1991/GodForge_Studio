@@ -1,4 +1,6 @@
 #include "export/project.h"
+#include <algorithm>
+#include <windows.h>
 #include <fstream>
 #include <set>
 namespace gf {
@@ -14,5 +16,10 @@ std::vector<std::string> applyProject(const json& j, Scene& sc, Renderer& r) {
     std::vector<std::string> bad; if (j.contains("items")) for (auto& [id, v] : j["items"].items()) if (auto* i = sc.item(id)) { i->shown = v.value("shown", true); if (v.contains("gear")) for (auto& [s, o] : v["gear"].items()) if (!i->gear.select(s, o.get<std::string>())) bad.push_back(id + ": no " + s + " called " + o.get<std::string>()); i->applyGear(); if (auto st = v.value("state", std::string()); !st.empty()) sc.setState(id, st, v.value("stateTime", 0.f)); }
     if (j.contains("textures")) for (auto& t : j["textures"]) try { MaterialOverride o; auto s = [&](const char* k) { return path8(t.value(k, std::string())); }; o.color = s("color"); o.normal = s("normal"); o.roughness = s("roughness"); o.roughnessValue = t.value("roughnessValue", o.roughnessValue); o.metalness = t.value("metalness", o.metalness); o.alphaCutoff = t.value("alphaCutoff", o.alphaCutoff); o.useOriginalNormal = t.value("useOriginalNormal", o.useOriginalNormal); r.overrideMaterial(t.at("wad").get<std::string>(), t.at("material").get<std::string>(), o); } catch (const std::exception& e) { bad.push_back(e.what()); }
     sc.prepareMaterials(); return bad;
+}
+fs::path findBlender() {
+    std::error_code ec; if (const wchar_t* e = _wgetenv(L"BLENDER"); e && fs::exists(e, ec)) return e; auto reg = [](const wchar_t* k) { wchar_t b[1024]; DWORD n = sizeof b; return RegGetValueW(HKEY_CLASSES_ROOT, k, nullptr, RRF_RT_REG_SZ, nullptr, b, &n) ? std::wstring() : std::wstring(b); };
+    if (auto id = reg(L".blend"); !id.empty()) if (auto c = reg((id + L"\\shell\\open\\command").c_str()); !c.empty()) { fs::path p = c[0] == L'"' ? c.substr(1, c.find(L'"', 1) - 1) : c.substr(0, c.find(L" \"")); if (p.filename() == L"blender-launcher.exe") p.replace_filename(L"blender.exe"); if (fs::exists(p, ec)) return p; }
+    std::vector<fs::path> v; for (auto& d : fs::directory_iterator("C:/Program Files/Blender Foundation", ec)) if (fs::exists(d.path() / "blender.exe", ec)) v.push_back(d.path() / "blender.exe"); std::sort(v.begin(), v.end()); return v.empty() ? fs::path() : v.back();
 }
 }

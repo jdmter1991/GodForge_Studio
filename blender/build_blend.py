@@ -37,7 +37,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     arm, meta = core.build(os.path.abspath(a.glb))
     if a.action:
-        arm.animation_data.action = bpy.data.actions[a.action]
+        core.set_action(arm, bpy.data.actions[a.action])
     bpy.context.scene.frame_set(a.frame)
     os.makedirs(os.path.dirname(os.path.abspath(a.blend)), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.blend), compress=True)

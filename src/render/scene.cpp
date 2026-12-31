@@ -5,7 +5,7 @@
 namespace gf {
 const std::vector<CharacterDef>& characterPresets() {
     static const std::vector<CharacterDef> p{
-        {"kratos", "Kratos", "r_heroa00", "heroa00", {{"axe", "Leviathan Axe", "r_heroa00", "axe00", {"JOMeleeWeapon1"}, true}, {"blades", "Blades of Chaos", "r_heroa00", "explosive00", {"JORightBladeWeapon1", "JOLeftBladeWeapon1"}, true}, {"shield", "Guardian Shield", "r_heroa00", "kratosshield00", {"JOshieldWeapon1"}, true}, {"mimir", "Mimir", "r_heroa00", "mimirhead00", {"JOMimirWeapon1"}, false}}, ""},
+        {"kratos", "Kratos", "r_heroa00", "heroa00", {{"axe", "Leviathan Axe", "r_heroa00", "axe00", {"JOMeleeWeapon1"}, true}, {"blades", "Blades of Chaos", "r_heroa00", "explosive00", {"JORightBladeWeapon1", "JOLeftBladeWeapon1"}, false}, {"shield", "Guardian Shield", "r_heroa00", "kratosshield00", {"JOshieldWeapon1"}, true}, {"mimir", "Mimir", "r_heroa00", "mimirhead00", {"JOMimirWeapon1"}, false}}, ""},
         {"atreus", "Atreus", "r_son00", "son00", {{"bow", "Talon Bow", "r_son00", "bow00", {"JOBowWeapon1"}, true}, {"quiver", "Quiver", "r_son00", "quiver00", {"JOQuiverWeapon1"}, true}, {"knife", "Knife", "r_son00", "knife00", {"JOKnifeWeapon1"}, true}}, ""},
         {"thor", "Thor", "for200_house", "thor00_luachar", {}, ""},
         {"zeus", "Zeus (Helheim)", "helr300_helship", "zeus00", {}, "This vision has no color texture in the game (only smoke and normal maps). It is shown in neutral grey, which is not original. Use Materials > Replace color to add your own.", true},
