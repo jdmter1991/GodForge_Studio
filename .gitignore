@@ -21,3 +21,4 @@ __pycache__/
 *.pkl
 # local-only analysis scripts
 research/probe/
+evidence/
