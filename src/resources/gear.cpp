@@ -42,6 +42,8 @@ Gear buildGear(const Model& m, const Wad* w) {
     for (auto& s : b.g.slots) { std::stable_sort(s.options.begin(), s.options.end(), [](auto& x, auto& y) { return x.id < y.id; }); for (auto& o : s.options) std::sort(o.groups.begin(), o.groups.end()); }
     auto def = [&](const char* s, const char* o) { b.g.select(s, o); };
     for (auto s : {"shoulders", "arms", "waist", "chains"}) def(s, "defense01"); def("tunic", "base00"); def("blade", "level1"); def("pommel", "01"); def("pommel", "00"); def("body", "00"); def("body", "knife"); def("string", "1");
+    static const std::vector<std::string> order{"blade", "body", "tunic", "shoulders", "arms", "chains", "waist", "pommel", "string"}; auto rank = [&](const GearSlot& s) { return std::find(order.begin(), order.end(), s.id) - order.begin(); };
+    std::stable_sort(b.g.slots.begin(), b.g.slots.end(), [&](auto& x, auto& y) { return rank(x) < rank(y); });
     for (auto& s : b.g.slots) if (!s.optional && s.selected < 0 && !s.options.empty()) s.selected = 0;
     return b.g;
 }

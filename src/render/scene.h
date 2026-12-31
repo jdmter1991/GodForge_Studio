@@ -25,3 +25,7 @@ public:
 private: SceneItem make(const std::string& wad, const std::string& model); const Game& game_; Renderer& r_; std::vector<M44> world_;
 };
 }
+namespace gf {
+/// White wireframe of a material's UV0 layout on transparent black: a painting guide for replacement textures.
+Image uvTemplate(const Model&, uint32_t material, uint32_t size);
+}
