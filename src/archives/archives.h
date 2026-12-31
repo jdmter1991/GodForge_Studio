@@ -1,6 +1,7 @@
 #pragma once
 // Readers for the PC 2018 containers. Layouts: docs/ARCHIVE_FORMATS.md
 #include "core/common.h"
+#include <mutex>
 namespace gf {
 enum class ResType : uint16_t { Ref = 0, Raw = 1, Object = 0x3D, Shader = 0x0B, Material = 0x14, Emitter = 0x51, Anim = 0x72, Model = 0x8E, Mesh = 0x98, TexHeader = 0x8021, TexData = 0x80A1, MeshData = 0x8198 };
 struct WadEntry { uint16_t group = 0, type = 0; uint32_t size = 0; uint64_t offset = 0; Guid guid{}; std::string name;
@@ -30,13 +31,13 @@ public:
     std::vector<TexBlock> blocks(uint64_t hash) const; // largest mip first
     /// Full GNF (0x100 header + tiled mips, largest first), or empty.
     std::vector<uint8_t> gnf(uint64_t hash) const;
-private: fs::path path_; std::string name_; std::vector<uint8_t> toc_; std::unordered_map<uint64_t, uint64_t> map_; mutable std::unique_ptr<MappedFile> data_;
+private: fs::path path_; std::string name_; std::vector<uint8_t> toc_; std::unordered_map<uint64_t, uint64_t> map_; mutable std::unique_ptr<MappedFile> data_; mutable std::mutex lock_;
 };
 class Lodpack {
 public:
     explicit Lodpack(const fs::path& lodpack); const std::string& name() const { return name_; } size_t count() const { return map_.size(); }
     std::optional<View> find(uint64_t hash) const;
-private: fs::path path_; std::string name_; struct Loc { uint64_t off; uint32_t size; }; std::unordered_map<uint64_t, Loc> map_; mutable std::unique_ptr<MappedFile> data_;
+private: fs::path path_; std::string name_; struct Loc { uint64_t off; uint32_t size; }; std::unordered_map<uint64_t, Loc> map_; mutable std::unique_ptr<MappedFile> data_; mutable std::mutex lock_;
 };
 /// Read-only virtual filesystem over one installation.
 class Game {
@@ -51,6 +52,6 @@ public:
     std::vector<uint8_t> streamedGnf(uint64_t hash, std::string* pack = nullptr) const;
     std::optional<View> streamedMesh(uint64_t hash, std::string* pack = nullptr) const;
     const std::vector<std::unique_ptr<Texpack>>& texpacks() const { return tex_; } const std::vector<std::unique_ptr<Lodpack>>& lodpacks() const { return lod_; }
-private: fs::path root_, wads_; std::vector<std::unique_ptr<Texpack>> tex_; std::vector<std::unique_ptr<Lodpack>> lod_; mutable std::map<std::string, std::weak_ptr<Wad>> open_;
+private: fs::path root_, wads_; std::vector<std::unique_ptr<Texpack>> tex_; std::vector<std::unique_ptr<Lodpack>> lod_; mutable std::map<std::string, std::weak_ptr<Wad>> open_; mutable std::unique_ptr<std::mutex> lock_ = std::make_unique<std::mutex>();
 };
 }

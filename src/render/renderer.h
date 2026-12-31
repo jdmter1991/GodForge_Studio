@@ -2,18 +2,21 @@
 // D3D11 renderer that executes the game's ORIGINAL material pixel shaders (read from the user's local install) into the
 // original G-buffer layout, then resolves lighting with GodForge's own studio lighting (not the game's lighting).
 #include "resources/resources.h"
-#include <d3d11.h>
+#include <d3d11_4.h>
+#include <mutex>
 #include <wrl/client.h>
 namespace gf {
 template <class T> using Com = Microsoft::WRL::ComPtr<T>;
-enum class ShadingSource { Original, Fallback };
+enum class ShadingSource { Original, Fallback, Custom };
+/// User-supplied replacement for one material. Empty paths keep the game's own map where it has one (normal) or a constant.
+struct MaterialOverride { fs::path color, normal, roughness; float roughnessValue = .6f, metalness = 0, alphaCutoff = .1f; bool useOriginalNormal = true; };
 struct Vertex { V3 p, n; V4 t; V2 uv0, uv1; uint16_t j[4]; float w[4]; };
 struct GpuTexture { Com<ID3D11ShaderResourceView> srv; uint32_t w = 0, h = 0, mips = 0; DXGI_FORMAT format{}; std::string name, source; };
 /// The game cuts hair, fur and cloth edges out in a separate depth pass that runs its own original pixel shader.
 struct DepthStage { std::string name; ShaderInfo info; Com<ID3D11PixelShader> ps; Com<ID3D11VertexShader> vs, vsBake; Com<ID3D11InputLayout> il; std::array<ID3D11ShaderResourceView*, 128> srvs{}; };
 struct GpuMaterial { DepthStage cut; bool cutout() const { return cut.ps != nullptr; } bool forward = false; /* transparent forward-pass material: skipped by the G-buffer view */
     Material mat; ShaderInfo info; ShadingSource source = ShadingSource::Fallback; std::string shaderName, note; Com<ID3D11PixelShader> ps; Com<ID3D11VertexShader> vs, vsBake; Com<ID3D11InputLayout> il; std::map<uint32_t, std::string> slotNames;
-    std::vector<std::shared_ptr<GpuTexture>> textures; std::vector<uint8_t> constants; std::array<ID3D11ShaderResourceView*, 128> srvs{};
+    std::vector<std::shared_ptr<GpuTexture>> textures; std::vector<uint8_t> constants; std::array<ID3D11ShaderResourceView*, 128> srvs{}; float custom[4] = {.65f, 0, .1f, 0}; int customHas[4] = {}; std::optional<MaterialOverride> replaced;
 };
 struct GpuPart { Com<ID3D11Buffer> vb, ib; uint32_t indexCount = 0, vertexCount = 0; int group = 0, lod = 0, part = 0; uint32_t material = 0; bool visible = true; bool skinned = false; uint16_t bone = 0; std::string label; };
 struct RenderModel { Model model; std::vector<GpuPart> parts; std::vector<std::shared_ptr<GpuMaterial>> materials; std::vector<M44> skin; Com<ID3D11Buffer> boneBuf; Com<ID3D11ShaderResourceView> boneSrv; M44 placement; bool enabled = true; };
@@ -30,6 +33,8 @@ public:
     explicit Renderer(const Game&, ID3D11Device* shared = nullptr); ~Renderer();
     ID3D11Device* device() const { return dev_.Get(); } ID3D11DeviceContext* context() const { return ctx_.Get(); }
     std::shared_ptr<RenderModel> upload(Model m); std::shared_ptr<GpuMaterial> material(const std::string& wad, const std::string& name); std::shared_ptr<GpuTexture> texture(const std::string& wad, const std::string& name);
+    /// Replaces (or, with nullopt, restores) a material everywhere it is used.
+    void overrideMaterial(const std::string& wad, const std::string& name, const std::optional<MaterialOverride>&); std::shared_ptr<GpuTexture> imageTexture(const fs::path&, bool srgb);
     void updateSkin(RenderModel&, const std::vector<M44>& world);
     ID3D11ShaderResourceView* render(const std::vector<std::shared_ptr<RenderModel>>&, const Camera&, const ViewSettings&, uint32_t w, uint32_t h, uint32_t firstSample = 0, uint32_t samples = 16);
     /// Samples accumulate like the game's temporal filter: pass firstSample > 0 to keep refining an unchanged view.
@@ -43,7 +48,7 @@ private:
     void ensure(GBuffer&, uint32_t w, uint32_t h); Target makeTarget(uint32_t w, uint32_t h, DXGI_FORMAT); void buildShaders(GpuMaterial&); void setFx(const CharacterFx&);
     void drawModels(const std::vector<std::shared_ptr<RenderModel>>&, const M44& view, const M44& proj, V3 eye, const ViewSettings&, GBuffer&, float shift, bool bake, int onlyMat, int uvSet); Com<ID3D11Buffer> cbuffer(const void*, size_t); void drawDepth(const std::vector<std::shared_ptr<RenderModel>>&, const M44& view, const M44& proj, V3 eye, GBuffer&, float sx, float sy); std::vector<float> bakeAlpha(RenderModel&, uint32_t material, uint32_t size, int uvSet); V2 uvOrigin(const RenderModel&, uint32_t material, int uvSet) const; void bindMaterial(GpuMaterial&, const M44& view, const M44& proj, V3 eye, uint32_t w, uint32_t h, bool depth = false);
     uint32_t phase_ = 0; bool hard_ = false, shadowPass_ = false; float jx_ = 0, jy_ = 0; Com<ID3D11DepthStencilState> dsEqual_, dsCount_; Com<ID3D11BlendState> accum_; Image read(ID3D11Texture2D*);
-    const Game& game_; Com<ID3D11Device> dev_; Com<ID3D11DeviceContext> ctx_; std::string adapter_; std::map<std::string, std::shared_ptr<GpuMaterial>> mats_; std::map<std::string, std::shared_ptr<GpuTexture>> tex_;
+    std::recursive_mutex cacheLock_; const Game& game_; Com<ID3D11Device> dev_; Com<ID3D11DeviceContext> ctx_; std::string adapter_; std::map<std::string, std::shared_ptr<GpuMaterial>> mats_; std::map<std::string, std::shared_ptr<GpuTexture>> tex_;
     GBuffer gb_[2], bakeGb_[2], shadow_; Target out_; Com<ID3D11SamplerState> smp_[6]; Com<ID3D11RasterizerState> rs_, rsWire_, rsShadow_; Com<ID3D11DepthStencilState> ds_, dsOff_; Com<ID3D11VertexShader> fsVs_, shadowVs_; Com<ID3D11PixelShader> resolvePs_, fallbackPs_, debugPs_; Com<ID3D11VertexShader> stdVs_; Com<ID3D11InputLayout> stdIl_; Com<ID3D11InputLayout> shadowIl_; Com<ID3D11Buffer> fxBuf_; Com<ID3D11ShaderResourceView> fxSrv_, white_, noise_;
 };
 void savePng(const fs::path&, const Image&, bool srgbEncode = false); void saveImage(const fs::path&, const Image&, bool srgbEncode); // extension picks PNG, TGA, TIFF or DDS

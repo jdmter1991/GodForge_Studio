@@ -14,10 +14,13 @@ Quat qmul(Quat a, Quat b) { return {a.w * b.x + b.w * a.x + a.y * b.z - a.z * b.
 Quat qexp(V3 v) { float n = len(v), s = n < 1e-7f ? 1 : std::sin(n) / n; return {v.x * s, v.y * s, v.z * s, std::cos(n)}; }
 Quat smallest3(float a, float b, float c, uint32_t idx) { static constexpr uint8_t sh[4][4] = {{3, 1, 2, 0}, {0, 3, 2, 1}, {0, 1, 3, 2}, {0, 1, 2, 3}}; float v[4] = {a, b, c, std::sqrt(std::max(0.f, 1 - a * a - b * b - c * c))}; auto s = sh[idx & 3]; return {v[s[0]], v[s[1]], v[s[2]], v[s[3]]}; }
 size_t r8(size_t n) { return (n + 7) & ~size_t(7); }
-float dequant(uint32_t v, uint32_t bits) { return bits ? float(v) * (2 * kHalfSqrt2) / float((1ull << bits) - 1) - kHalfSqrt2 : -kHalfSqrt2; }
+// Smallest-three components are centred: the midpoint code is exactly zero, so a constant-zero component can be stored in one bit.
+float dequant(uint32_t v, uint32_t bits) { if (!bits) return 0; float mid = float(1ull << (bits - 1)); return (float(v) - mid) / mid * kHalfSqrt2; }
+float dequantLinear(uint32_t v, uint32_t bits) { return float(v) * (2 * kHalfSqrt2) / float((1ull << bits) - 1) - kHalfSqrt2; }
 }
 SkinClip::SkinClip(View p) {
     if (p.at<uint32_t>(0) != 0x41430104) throw ParseError("not a skinning clip"); uint32_t size = p.at<uint32_t>(8); b_ = p.sub(0, size); hash_ = b_.at<uint32_t>(4); uint32_t ng = b_.at<uint16_t>(12), tab = b_.at<uint32_t>(0x14); fps_ = b_.at<float>(0x1C); enc_ = b_.at<uint16_t>(0x20); nf_ = b_.at<uint16_t>(0x22); tol_ = b_.at<float>(0x24);
+    if (!nf_ && fps_ == 0) { nf_ = 1; fps_ = 30; return; } // intentionally empty: only effect channels move, the skeleton keeps the rig defaults
     if (!nf_ || !(fps_ > 0) || fps_ > 1000 || ng > 512) throw ParseError("implausible clip header");
     for (uint32_t i = 0; i < ng; ++i) { size_t e = tab + 16 * size_t(i); Group g{b_.at<uint32_t>(e), b_.at<uint32_t>(e + 8), b_.at<uint32_t>(e + 12), b_.at<uint8_t>(e + 6), b_.at<uint8_t>(e + 7), {}, {}};
         if (enc_ & 0x20) { size_t words = (nf_ + 31) / 32; for (uint32_t f = 0; f < nf_; ++f) if (b_.at<uint8_t>(g.seg + f / 8) >> (7 - f % 8) & 1) g.keys.push_back(uint16_t(f));
@@ -49,7 +52,7 @@ void SkinClip::sample(float frame, const RigLayout& rig, AnimPose& out) const {
             switch (op) {
             case 0x15: case 0x16: case 0x17: case 0x18: { size_t q = tab + 2 * r8(n); for (uint32_t i = 0; i < n; ++i) { float* d = slot(b_.at<uint16_t>(tab + 2 * i), op >= 0x17); if (!d) continue;
                 if (op == 0x15) for (int c = 0; c < 3; ++c) d[c] = b_.at<float>(q + 12 * i + 4 * c); else if (op == 0x16) for (int c = 0; c < 3; ++c) d[c] = halfToFloat(b_.at<uint16_t>(q + 6 * i + 2 * c)); else if (op == 0x17) for (int c = 0; c < 4; ++c) d[c] = b_.at<float>(q + 16 * i + 4 * c);
-                else { uint32_t lo = b_.at<uint32_t>(q + 6 * i), hi = b_.at<uint16_t>(q + 6 * i + 4); Quat r = smallest3(dequant(hi, 16), dequant(lo >> 17, 15), dequant(lo >> 2 & 0x7FFF, 15), lo); memcpy(d, &r, 16); } } break; }
+                else { uint32_t lo = b_.at<uint32_t>(q + 6 * i), hi = b_.at<uint16_t>(q + 6 * i + 4); Quat r = smallest3(dequantLinear(hi, 16), dequantLinear(lo >> 17, 15), dequantLinear(lo >> 2 & 0x7FFF, 15), lo); memcpy(d, &r, 16); } } break; }
             case 0x19: { size_t q = tab + 2 * r8(n); for (uint32_t i = 0; i < n; ++i) { size_t a = b_.at<uint16_t>(tab + 2 * i) / 4; if (a < g.floats) out.floats.at(firstF + a) = b_.at<float>(q + 4 * i); } break; }
             case 0x0B: case 0x0D: { find(g, frame, base, p, ik); need(src + n); for (uint32_t i = 0; i < n; ++i) { auto& v = T[src + i]; v.t = ik[i].t; uint32_t w = b_.at<uint8_t>(base + p[2] + (p[0] >> 15 ? i : 0)); int c = w == 96 ? 3 : w == 128 ? 4 : 0; for (int k = 0; k < 2; ++k) for (int j = 0; j < c; ++j) v.v[k][j] = rawFloat(b_, k ? ik[i].b : ik[i].a, c, j); } break; }
             case 0x0C: case 0x0E: find(g, frame, base, p, fk); for (uint32_t i = 0; i < n; ++i) { uint32_t w = b_.at<uint8_t>(base + p[2] + (p[0] >> 15 ? i : 0)); if (w != 32 && w != 0) throw ParseError("float channel width " + std::to_string(w)); } break;

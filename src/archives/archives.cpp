@@ -38,7 +38,7 @@ std::vector<TexBlock> Texpack::blocks(uint64_t h) const {
     std::reverse(r.begin(), r.end()); return r;
 }
 std::vector<uint8_t> Texpack::gnf(uint64_t h) const {
-    auto bl = blocks(h); if (bl.empty()) return {}; if (!data_) data_ = std::make_unique<MappedFile>(path_); View v = data_->view(); std::vector<uint8_t> hdr, body;
+    auto bl = blocks(h); if (bl.empty()) return {}; { std::lock_guard g(lock_); if (!data_) data_ = std::make_unique<MappedFile>(path_); } View v = data_->view(); std::vector<uint8_t> hdr, body;
     for (auto& b : bl) { size_t o = size_t(b.offset); uint32_t dataOff = v.at<uint32_t>(o + 4);
         if (dataOff == 0x124) { View g = v.sub(o + 0x10, 0x100); hdr = g.copy(); } else if (dataOff != 0x20) throw ParseError("unknown texpack chunk header size " + std::to_string(dataOff));
         View d = v.sub(o + dataOff, b.rawSize); body.insert(body.end(), d.p, d.p + d.n); }
@@ -48,7 +48,7 @@ Lodpack::Lodpack(const fs::path& p) : path_(p), name_(utf8(p.stem())) {
     auto toc = slurp(fs::path(p) += ".toc"); View v(toc); uint32_t g = v.at<uint32_t>(0), m = v.at<uint32_t>(4); size_t mo = 16 + 24ull * g; v.check(mo, 24ull * m); map_.reserve(m);
     for (uint32_t i = 0; i < m; ++i) { size_t o = mo + 24ull * i; uint32_t gi = v.at<uint32_t>(o); if (gi >= g) throw ParseError("lodpack group index"); map_[v.at<uint64_t>(o + 8)] = {v.at<uint64_t>(16 + 24ull * gi) + v.at<uint32_t>(o + 4), v.at<uint32_t>(o + 16)}; }
 }
-std::optional<View> Lodpack::find(uint64_t h) const { auto it = map_.find(h); if (it == map_.end()) return {}; if (!data_) data_ = std::make_unique<MappedFile>(path_); return data_->view().sub(size_t(it->second.off), it->second.size); }
+std::optional<View> Lodpack::find(uint64_t h) const { auto it = map_.find(h); if (it == map_.end()) return {}; { std::lock_guard g(lock_); if (!data_) data_ = std::make_unique<MappedFile>(path_); } return data_->view().sub(size_t(it->second.off), it->second.size); }
 bool Game::looksValid(const fs::path& p) { std::error_code e; return fs::exists(p / "GoW.exe", e) && fs::is_directory(p / "exec/wad/pc_le", e); }
 std::vector<fs::path> Game::detect() {
     std::vector<fs::path> r; auto add = [&](const fs::path& p) { if (looksValid(p)) { std::error_code e; for (auto& q : r) if (fs::equivalent(p, q, e)) return; r.push_back(p); } };
@@ -68,7 +68,7 @@ Game::Game(fs::path r) : root_(std::move(r)) {
 }
 std::string Game::buildString() const { auto p = (root_ / "GoW.exe").wstring(); DWORD h, n = GetFileVersionInfoSizeW(p.c_str(), &h); if (!n) return "unknown"; std::vector<char> b(n); GetFileVersionInfoW(p.c_str(), 0, n, b.data()); struct T { WORD l, c; }* t; UINT k; if (!VerQueryValueW(b.data(), L"\\VarFileInfo\\Translation", (void**)&t, &k) || !k) return "unknown"; wchar_t q[64]; swprintf(q, 64, L"\\StringFileInfo\\%04x%04x\\ProductVersion", t->l, t->c); wchar_t* s; if (!VerQueryValueW(b.data(), q, (void**)&s, &k)) return "unknown"; return utf8(fs::path(s)); }
 std::vector<std::string> Game::wadNames() const { std::vector<std::string> r; for (auto& e : fs::directory_iterator(wads_)) if (e.path().extension() == ".wad") r.push_back(lower(utf8(e.path().stem()))); std::sort(r.begin(), r.end()); return r; }
-std::shared_ptr<Wad> Game::wad(const std::string& n) const { auto k = lower(n); if (k.find_first_of("/\\:") != k.npos) throw std::runtime_error("bad archive name"); if (auto p = open_[k].lock()) return p; auto p = std::make_shared<Wad>(wads_ / (k + ".wad")); open_[k] = p; return p; }
+std::shared_ptr<Wad> Game::wad(const std::string& n) const { auto k = lower(n); if (k.find_first_of("/\\:") != k.npos) throw std::runtime_error("bad archive name"); std::lock_guard g(*lock_); if (auto p = open_[k].lock()) return p; auto p = std::make_shared<Wad>(wads_ / (k + ".wad")); open_[k] = p; return p; }
 std::vector<uint8_t> Game::streamedGnf(uint64_t h, std::string* pk) const { for (auto& t : tex_) if (t->contains(h)) { if (pk) *pk = t->name(); return t->gnf(h); } return {}; }
 std::optional<View> Game::streamedMesh(uint64_t h, std::string* pk) const { for (auto& t : lod_) if (auto v = t->find(h)) { if (pk) *pk = t->name(); return v; } return {}; }
 }

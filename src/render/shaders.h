@@ -13,11 +13,12 @@ float4 clipPos(float3 wp, VIn i, bool bake) {
   if (bake) { float2 uv = (gMode.x ? i.uv1 : i.uv0) - gPlace[0].xy; return float4((uv.x*gShift.z + gShift.x)/gShift.y*2-1, 1-(uv.y*gShift.z)/gShift.w*2, 0.5, 1); }
   float4 c = mul(float4(wp,1), gViewProj); c.xy += gShift.xy * c.w; return c; }
 )";
+// GodForge's own material: user-supplied color/normal/roughness images, or the grey stand-in when a material has no original shader.
 inline const char* kFallbackPs = R"(
-Texture2D gDiffuse : register(t0); SamplerState s : register(s1);
+Texture2D gDiffuse : register(t0); Texture2D gNormal : register(t1); Texture2D gRough : register(t2); SamplerState s : register(s1); cbuffer Custom : register(b0) { float4 gParam; int4 gHas; };
 struct PIn { float4 p:SV_POSITION; float4 id:VERT_ID; float4 uv:TEXCOORD0; float4 uv1:TEXCOORD1; float4 n:NORMAL; float4 t:TANGENT; float4 b:BINORMAL; float4 m:TEXCOORD8; };
 struct POut { float4 a:SV_Target0; float4 n:SV_Target1; float4 g:SV_Target2; float4 e:SV_Target3; float4 v:SV_Target4; };
-POut main(PIn i) { POut o; float4 d = gDiffuse.Sample(s, i.uv.xy); clip(d.a - .1); float3 c = sqrt(saturate(d.rgb)); float Y = dot(c, float3(.25,.5,.25)), Co = .5*c.r-.5*c.b, Cg = -.25*c.r+.5*c.g-.25*c.b; uint2 q = uint2(i.p.xy); bool k = ((q.x^q.y)&1)!=0; o.a = float4(Y, (k?Co:Cg)+.498039, 0, .5); o.n = float4(normalize(i.n.xyz)*.5+.5, 0); o.g = float4(1,0,.35,24./255); o.e = 0; o.v = 0; return o; }
+POut main(PIn i) { POut o; float4 d = gDiffuse.Sample(s, i.uv.xy); clip(d.a - gParam.z); float3 N = normalize(i.n.xyz); if (gHas.x) { float3 m; m.xy = gNormal.Sample(s, i.uv.xy).xy*2-1; m.z = sqrt(saturate(1-dot(m.xy,m.xy))); N = normalize(m.x*i.t.xyz + m.y*i.b.xyz + m.z*N); } float rough = gHas.y ? gRough.Sample(s, i.uv.xy).r : gParam.x; float3 c = sqrt(saturate(d.rgb)); float Y = dot(c, float3(.25,.5,.25)), Co = .5*c.r-.5*c.b, Cg = -.25*c.r+.5*c.g-.25*c.b; uint2 q = uint2(i.p.xy); bool k = ((q.x^q.y)&1)!=0; o.a = float4(Y, (k?Co:Cg)+.498039, gParam.y, .5); o.n = float4(N*.5+.5, 0); o.g = float4(1,0,1-rough,24./255); o.e = 0; o.v = 0; return o; }
 )";
 inline const char* kDebugPs = R"(
 cbuffer Dbg : register(b0) { int4 gDbg; };

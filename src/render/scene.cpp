@@ -1,5 +1,7 @@
 #include "render/scene.h"
 #include <algorithm>
+#include <atomic>
+#include <thread>
 namespace gf {
 const std::vector<CharacterDef>& characterPresets() {
     static const std::vector<CharacterDef> p{
@@ -18,7 +20,15 @@ void Scene::load(const CharacterDef& d, const std::function<void(const std::stri
     auto say = [&](const std::string& s) { if (progress) progress(s); }; std::vector<SceneItem> next; say("Loading " + d.label); next.push_back(make(d.wad, d.model)); next[0].id = "body"; next[0].label = d.label;
     for (auto& w : d.weapons) { std::vector<int> js; for (auto& j : w.joints) if (int k = next[0].model->model.skeleton.find(j); k >= 0) js.push_back(k); if (js.empty()) continue; say("Loading " + w.label); auto i = make(w.wad, w.model); i.id = w.id; i.label = w.label; i.def = w; i.shown = w.shown; i.joints = js; for (size_t k = 0; k < js.size(); ++k) i.instances.push_back(std::make_shared<RenderModel>(*i.model)); next.push_back(std::move(i)); }
     items = std::move(next); def = d; anims.reset(); animError.clear(); say("Reading animations"); try { std::string n = d.model; if (auto k = n.find("_luachar"); k != n.npos) n.resize(k); auto w = game_.wad(d.wad); std::string pick; for (auto& a : AnimPackage::list(*w)) { auto l = lower(a); if (l == "anm_" + lower(d.model)) { pick = a; break; } if (l == "anm_" + lower(n)) pick = a; } if (pick.empty()) animError = "This archive has no animation package for the model."; else anims = std::make_unique<AnimPackage>(game_, d.wad, pick, items[0].model->model.skeleton); } catch (const std::exception& e) { animError = e.what(); }
+    for (auto& i : items) if (!i.instances.empty()) try { auto w = game_.wad(i.def.wad); std::string n = "ANM_" + i.def.model; if (w->find(n, ResType::Anim) >= 0) { i.anims = std::make_shared<AnimPackage>(game_, i.def.wad, n, i.model->model.skeleton); for (auto& a : i.anims->acts()) if (!a.streamed) for (auto& c : a.clips) if (c.hasSkin) i.states.push_back(c.name); setState(i.id, "default", 0); } } catch (const std::exception&) { i.anims.reset(); }
+    say("Preparing materials"); prepareMaterials(); for (auto& i : items) for (auto& x : i.instances) x->materials = i.model->materials;
     bindPose();
+}
+int primaryClip(const Act& a) { for (size_t i = 0; i < a.clips.size(); ++i) if (a.clips[i].hasSkin && a.clips[i].duration > 0) return int(i); for (size_t i = 0; i < a.clips.size(); ++i) if (a.clips[i].hasSkin) return int(i); return -1; }
+bool Scene::setState(std::string_view id, const std::string& clip, float t) { auto* i = item(id); if (!i || !i->anims) return false; for (auto& a : i->anims->acts()) for (auto& c : a.clips) if (c.name == clip && c.hasSkin) { auto s = i->anims->clip(a, c); AnimPose p; s->sample(std::clamp(t * s->fps(), 0.f, float(s->frames() - 1)), i->anims->rig(), p); r_.updateSkin(*i->model, poseWorld(i->model->model.skeleton, i->anims->rig(), p)); i->state = clip; i->stateTime = t; return true; } return false; }
+void Scene::prepareMaterials() { // shader and texture creation is free-threaded; three workers keep the disk queue short
+    struct Job { std::shared_ptr<GpuMaterial>* slot; std::string wad, name; }; std::vector<Job> jobs; std::set<void*> seen; for (auto& i : items) for (auto& p : i.model->parts) if (p.visible && p.material < i.model->materials.size()) { auto& m = i.model->materials[p.material]; if (!m && seen.insert(&m).second) jobs.push_back({&m, i.model->model.def.wad, i.model->model.def.materials[p.material]}); }
+    std::atomic<size_t> next{0}; std::vector<std::thread> t; std::exception_ptr err; std::mutex el; for (int k = 0; k < 3; ++k) t.emplace_back([&] { for (size_t j; (j = next++) < jobs.size();) try { *jobs[j].slot = r_.material(jobs[j].wad, jobs[j].name); } catch (...) { std::lock_guard g(el); err = std::current_exception(); } }); for (auto& x : t) x.join(); if (err) std::rethrow_exception(err);
 }
 SceneItem* Scene::item(std::string_view id) { for (auto& i : items) if (i.id == id) return &i; return nullptr; }
 bool Scene::select(std::string_view it, std::string_view slot, std::string_view option) { auto* i = item(it); if (!i || !i->gear.select(slot, option)) return false; i->applyGear(); return true; }
