@@ -1,0 +1,49 @@
+#pragma once
+// D3D11 renderer that executes the game's ORIGINAL material pixel shaders (read from the user's local install) into the
+// original G-buffer layout, then resolves lighting with GodForge's own studio lighting (not the game's lighting).
+#include "resources/resources.h"
+#include <d3d11.h>
+#include <wrl/client.h>
+namespace gf {
+template <class T> using Com = Microsoft::WRL::ComPtr<T>;
+enum class ShadingSource { Original, Fallback };
+struct Vertex { V3 p, n; V4 t; V2 uv0, uv1; uint16_t j[4]; float w[4]; };
+struct GpuTexture { Com<ID3D11ShaderResourceView> srv; uint32_t w = 0, h = 0, mips = 0; DXGI_FORMAT format{}; std::string name, source; };
+struct GpuMaterial { bool forward = false; /* transparent forward-pass material: skipped by the G-buffer view */
+    Material mat; ShaderInfo info; ShadingSource source = ShadingSource::Fallback; std::string shaderName, note; Com<ID3D11PixelShader> ps; Com<ID3D11VertexShader> vs, vsBake; Com<ID3D11InputLayout> il; std::map<uint32_t, std::string> slotNames;
+    std::vector<std::shared_ptr<GpuTexture>> textures; std::vector<uint8_t> constants; std::array<ID3D11ShaderResourceView*, 128> srvs{};
+};
+struct GpuPart { Com<ID3D11Buffer> vb, ib; uint32_t indexCount = 0, vertexCount = 0; int group = 0, lod = 0, part = 0; uint32_t material = 0; bool visible = true; bool skinned = false; uint16_t bone = 0; std::string label; };
+struct RenderModel { Model model; std::vector<GpuPart> parts; std::vector<std::shared_ptr<GpuMaterial>> materials; std::vector<M44> skin; Com<ID3D11Buffer> boneBuf; Com<ID3D11ShaderResourceView> boneSrv; M44 placement; bool enabled = true; };
+struct Camera { V3 target{0, 1, 0}; float yaw = .35f, pitch = .08f, dist = 3, fov = 35; bool ortho = false; V3 eye() const; M44 view() const; M44 proj(float aspect) const; };
+/// Channels 0..7 of the original characterFX buffer, named from the head shader's blend results.
+struct CharacterFx { float mud = 0, snow = 0, blood = 0, fire = 0, frost = 0, poison = 0, shock = 0, wet = 0; };
+struct ViewSettings { bool showForward = false; int mode = 0; float exposure = 1.15f, keyIntensity = 3.2f, fillIntensity = .7f, rimIntensity = 2.2f, ambient = .55f, keyYaw = -.7f, keyPitch = .75f; V3 background{.16f, .17f, .19f}; bool transparent = false, wireframe = false, shadows = true, skinScatter = true, bones = false, grid = true; float emissiveScale = 1; CharacterFx fx; };
+/// ViewSettings::mode values
+const char* const kViewModes[] = {"Lit", "Albedo", "Normal (world)", "Roughness", "Specular F0", "Metalness", "AO", "Emissive", "Scatter", "Shading model", "Part id", "Material id", "UV checker"};
+struct Image { uint32_t w = 0, h = 0; std::vector<float> rgba; };
+struct BakeResult { Image albedo, normal, orm, emissive, scatter; std::string material, shader; ShadingSource source; uint32_t covered = 0; };
+class Renderer {
+public:
+    explicit Renderer(const Game&, ID3D11Device* shared = nullptr); ~Renderer();
+    ID3D11Device* device() const { return dev_.Get(); } ID3D11DeviceContext* context() const { return ctx_.Get(); }
+    std::shared_ptr<RenderModel> upload(Model m); std::shared_ptr<GpuMaterial> material(const std::string& wad, const std::string& name); std::shared_ptr<GpuTexture> texture(const std::string& wad, const std::string& name);
+    void updateSkin(RenderModel&, const std::vector<M44>& world);
+    ID3D11ShaderResourceView* render(const std::vector<std::shared_ptr<RenderModel>>&, const Camera&, const ViewSettings&, uint32_t w, uint32_t h);
+    Image readback(); // last rendered frame
+    /// Runs the original pixel shader once per texel of the material's UV0 chart.
+    BakeResult bake(RenderModel&, uint32_t materialIndex, uint32_t size, const CharacterFx& fx = {}, int uvSet = 0);
+    const std::string& adapter() const { return adapter_; }
+private:
+    struct Target { Com<ID3D11Texture2D> tex; Com<ID3D11RenderTargetView> rtv; Com<ID3D11ShaderResourceView> srv; };
+    struct GBuffer { uint32_t w = 0, h = 0; Target t[5]; Com<ID3D11Texture2D> depth; Com<ID3D11DepthStencilView> dsv; Com<ID3D11ShaderResourceView> depthSrv; };
+    void ensure(GBuffer&, uint32_t w, uint32_t h); Target makeTarget(uint32_t w, uint32_t h, DXGI_FORMAT); void buildShaders(GpuMaterial&); void setFx(const CharacterFx&);
+    void drawModels(const std::vector<std::shared_ptr<RenderModel>>&, const M44& view, const M44& proj, V3 eye, const ViewSettings&, GBuffer&, float shift, bool bake, int onlyMat, int uvSet); Com<ID3D11Buffer> cbuffer(const void*, size_t); void bindMaterial(GpuMaterial&, const M44& view, const M44& proj, V3 eye, const ViewSettings&, uint32_t w, uint32_t h); Image read(ID3D11Texture2D*);
+    const Game& game_; Com<ID3D11Device> dev_; Com<ID3D11DeviceContext> ctx_; std::string adapter_; std::map<std::string, std::shared_ptr<GpuMaterial>> mats_; std::map<std::string, std::shared_ptr<GpuTexture>> tex_;
+    GBuffer gb_[2], bakeGb_[2], shadow_; Target out_; Com<ID3D11SamplerState> smp_[6]; Com<ID3D11RasterizerState> rs_, rsWire_, rsShadow_; Com<ID3D11DepthStencilState> ds_, dsOff_; Com<ID3D11VertexShader> fsVs_, shadowVs_; Com<ID3D11PixelShader> resolvePs_, fallbackPs_, debugPs_; Com<ID3D11VertexShader> stdVs_; Com<ID3D11InputLayout> stdIl_; Com<ID3D11InputLayout> shadowIl_; Com<ID3D11Buffer> fxBuf_; Com<ID3D11ShaderResourceView> fxSrv_, white_, noise_;
+};
+void savePng(const fs::path&, const Image&, bool srgbEncode = false); void saveImage(const fs::path&, const Image&, bool srgbEncode); // extension picks PNG, TGA, TIFF or DDS
+void exportTexture(const Texture&, const fs::path&); // .dds keeps original block-compressed bytes; .png/.tga/.tif decode
+Image decodeTexture(const Texture&, uint32_t mip = 0);
+Image dilate(const Image& src, const std::vector<uint8_t>& mask, int iterations);
+}

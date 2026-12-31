@@ -1,0 +1,19 @@
+build/
+_deps/
+exports/
+out/
+__pycache__/
+*.pyc
+# never commit anything derived from the game
+*.wad
+*.dcb
+*.wem
+*.texpack
+*.lodpack
+*.shaderpack
+*.cso
+*.asm
+*.dds
+*.tga
+*.gfproj
+*.db

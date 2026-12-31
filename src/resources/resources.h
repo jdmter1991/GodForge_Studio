@@ -1,0 +1,59 @@
+#pragma once
+// Decoders: textures (GNF), geometry, skeletons, materials, shader reflection.
+#include "archives/archives.h"
+#include <dxgiformat.h>
+namespace gf {
+// ---- textures ----
+struct Mip { uint32_t w, h; size_t offset, rowPitch, size; };
+struct Texture {
+    std::string name, source; uint64_t hash = 0; uint32_t width = 0, height = 0; DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN; uint32_t gnfFormat = 0, gnfNumType = 0;
+    std::array<uint8_t, 4> swizzle{4, 5, 6, 7}; // GNF destination select: 0=0 1=1 4..7=RGBA
+    std::vector<Mip> mips; std::vector<uint8_t> pixels; // linear (detiled), original block compression preserved
+};
+Texture decodeGnf(View gnf);
+void detile(const uint8_t* src, size_t srcSize, uint8_t* dst, uint32_t elemsW, uint32_t elemsH, uint32_t bytesPerElem);
+uint64_t textureHashFromName(std::string_view name);
+/// Resolves full-resolution streamed mips, falling back to the WAD-resident tail.
+std::optional<Texture> loadTexture(const Game&, const Wad&, const std::string& entryName);
+// ---- geometry ----
+struct Attribute { uint8_t semantic, type, count, offset, buffer; };
+struct SubMesh {
+    int group = 0, part = 0, lod = 0; uint16_t bone = 0; uint32_t material = 0, draw = 0; uint64_t streamHash = 0; std::array<float, 4> partDistances{}; V3 quantScale, quantBias; std::vector<Attribute> attributes;
+    std::vector<V3> pos, nrm; std::vector<V4> tan; std::array<std::vector<V2>, 4> uv; std::vector<V4> color; std::vector<std::array<uint16_t, 4>> joints; std::vector<V4> weights; std::vector<uint32_t> indices;
+    bool skinned() const { return !joints.empty(); } std::string dataSource, error;
+};
+struct Mesh { std::string name; std::vector<SubMesh> parts; std::vector<std::string> poseDrivers; uint32_t groupCount = 0; };
+/// decodeVertices=false reads only the definition records (fast listing).
+Mesh loadMesh(const Game&, const Wad&, size_t mgEntry, bool decodeVertices = true);
+Mesh decodeMeshDefinition(View def);
+void decodeSubMeshVertices(SubMesh&, View def, View data);
+// ---- skeleton ----
+struct Bone { std::string name; int parent = -1; uint16_t flags = 0; uint16_t firstChild = 0xFFFF, nextSibling = 0xFFFF; M44 local, world, invBind; bool hasInvBind = false; };
+struct Skeleton { std::string name, sourcePath; std::vector<Bone> bones; int find(std::string_view) const; void updateWorld(); };
+Skeleton decodeSkeleton(View, std::string name);
+// ---- materials ----
+struct MatParam { uint64_t name, layer; uint8_t type, size; uint16_t offset; float uiScale; };
+struct MatTexture { uint16_t slot; uint8_t flag; uint32_t child; float tile; };
+struct MatShader { std::string name; Guid guid; int entry = -1; std::string wad; };
+struct Material {
+    std::string name; Guid guid{}; std::string wad; size_t entry = 0; uint32_t flags = 0; std::vector<MatParam> params; std::vector<MatTexture> textures; std::vector<uint8_t> constants;
+    std::vector<std::string> textureNames, subMaterials; std::vector<MatShader> shaders; std::vector<uint8_t> raw;
+};
+Material decodeMaterial(const Wad&, size_t entry);
+// ---- shader reflection ----
+struct ShaderVar { std::string name, cls; uint32_t offset, size, rows, cols, elements; uint32_t startTexture = ~0u, textureCount = 0; };
+struct ShaderBinding { std::string name; uint32_t kind; uint32_t slot, count; uint32_t dim; }; // kind: D3D_SHADER_INPUT_TYPE
+struct ShaderSig { std::string semantic; uint32_t index, reg, sysValue, compType; uint8_t mask, used; };
+struct ShaderInfo { std::string stage; uint32_t instructions = 0; std::vector<ShaderBinding> bindings; std::map<std::string, std::vector<ShaderVar>> cbuffers; std::vector<ShaderSig> inputs, outputs; std::map<std::string, uint32_t> cbTextureBase; };
+View shaderBytecode(View resource); // DXBC container inside a type 0x0B resource
+ShaderInfo reflectShader(View dxbc);
+std::string disassembleShader(View dxbc);
+/// Material texture slot -> semantic name taken from the original shader ("layer_0_1__diffuse", "Tat_alpha", ...).
+std::map<uint32_t, std::string> materialSlotNames(const ShaderInfo&);
+uint32_t materialTextureBase(const ShaderInfo&);
+// ---- model assembly ----
+struct ModelDef { std::string name, wad; int mdl = -1, mg = -1, go = -1; std::vector<std::string> materials; };
+std::vector<ModelDef> listModels(const Wad&);
+struct Model { ModelDef def; Mesh mesh; Skeleton skeleton; };
+Model loadModel(const Game&, const std::string& wad, const std::string& modelName);
+}

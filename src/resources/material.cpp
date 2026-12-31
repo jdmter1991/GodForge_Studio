@@ -1,0 +1,35 @@
+#include "resources.h"
+#include <d3dcompiler.h>
+#include <d3d11shader.h>
+#include <wrl/client.h>
+#pragma comment(lib, "d3dcompiler.lib")
+#pragma comment(lib, "dxguid.lib")
+using Microsoft::WRL::ComPtr;
+namespace gf {
+Material decodeMaterial(const Wad& w, size_t i) {
+    auto& e = w.entries().at(i); View d = w.data(e); Material m; m.name = e.name; m.guid = e.guid; m.wad = w.name(); m.entry = i; m.raw = d.copy(); m.flags = d.at<uint32_t>(0x28);
+    uint32_t po = d.at<uint32_t>(0xC0), pn = d.at<uint32_t>(0xC4), to = d.at<uint32_t>(0xC8), tn = d.at<uint32_t>(0xCC), co = d.at<uint32_t>(0xE0), cs = d.at<uint32_t>(0xE4);
+    for (uint32_t k = 0; k < pn; ++k) { size_t o = po + 24ull * k; m.params.push_back({d.at<uint64_t>(o), d.at<uint64_t>(o + 8), d.at<uint8_t>(o + 16), d.at<uint8_t>(o + 17), d.at<uint16_t>(o + 18), d.at<float>(o + 20)}); }
+    for (uint32_t k = 0; k < tn; ++k) { size_t o = to + 12ull * k; uint16_t s = d.at<uint16_t>(o); m.textures.push_back({uint16_t(s >> 3), d.at<uint8_t>(o + 2), d.at<uint32_t>(o + 4), d.at<float>(o + 8)}); }
+    if (cs) m.constants = d.sub(co, cs).copy();
+    for (auto k : w.children(i)) { auto& c = w.entries()[k]; if (!memcmp(c.guid.data(), "TXET\0ERU", 8)) m.textureNames.push_back(c.name); else if (c.name.rfind("MAT_", 0) == 0) m.subMaterials.push_back(c.name);
+        else if (c.name.find("_vs_") != c.name.npos || c.name.find("_ps_") != c.name.npos || c.name.find("_cs_") != c.name.npos) m.shaders.push_back({c.name, c.guid, w.findGuid(c.guid, ResType::Shader), w.name()}); }
+    return m;
+}
+View shaderBytecode(View r) { for (size_t o = 0; o + 28 <= r.n && o <= 64; o += 4) if (!memcmp(r.p + o, "DXBC", 4)) return r.sub(o, r.at<uint32_t>(o + 24)); throw ParseError("no DXBC container"); }
+ShaderInfo reflectShader(View b) {
+    ComPtr<ID3D11ShaderReflection> r; if (FAILED(D3DReflect(b.p, b.n, IID_PPV_ARGS(&r)))) throw ParseError("D3DReflect failed"); ShaderInfo s; D3D11_SHADER_DESC d; r->GetDesc(&d); static const char* st[] = {"ps", "vs", "gs", "hs", "ds", "cs"}; UINT v = D3D11_SHVER_GET_TYPE(d.Version); s.stage = v < 6 ? st[v] : "?"; s.instructions = d.InstructionCount;
+    for (UINT i = 0; i < d.BoundResources; ++i) { D3D11_SHADER_INPUT_BIND_DESC x; r->GetResourceBindingDesc(i, &x); s.bindings.push_back({x.Name, uint32_t(x.Type), x.BindPoint, x.BindCount, uint32_t(x.Dimension)}); }
+    auto sig = [](const D3D11_SIGNATURE_PARAMETER_DESC& p) { return ShaderSig{p.SemanticName, p.SemanticIndex, p.Register, uint32_t(p.SystemValueType), uint32_t(p.ComponentType), p.Mask, p.ReadWriteMask}; };
+    for (UINT i = 0; i < d.InputParameters; ++i) { D3D11_SIGNATURE_PARAMETER_DESC p; r->GetInputParameterDesc(i, &p); s.inputs.push_back(sig(p)); } for (UINT i = 0; i < d.OutputParameters; ++i) { D3D11_SIGNATURE_PARAMETER_DESC p; r->GetOutputParameterDesc(i, &p); s.outputs.push_back(sig(p)); }
+    for (UINT i = 0; i < d.ConstantBuffers; ++i) { auto* cb = r->GetConstantBufferByIndex(i); D3D11_SHADER_BUFFER_DESC bd; if (FAILED(cb->GetDesc(&bd)) || bd.Type != D3D_CT_CBUFFER) continue; auto& L = s.cbuffers[bd.Name];
+        for (UINT k = 0; k < bd.Variables; ++k) { auto* va = cb->GetVariableByIndex(k); D3D11_SHADER_VARIABLE_DESC vd; va->GetDesc(&vd); if (vd.StartTexture != ~0u && vd.TextureSize) s.cbTextureBase[bd.Name] = vd.StartTexture; auto* ty = va->GetType(); D3D11_SHADER_TYPE_DESC td; ty->GetDesc(&td);
+            if (td.Class == D3D_SVC_STRUCT) for (UINT m = 0; m < td.Members; ++m) { auto* mt = ty->GetMemberTypeByIndex(m); D3D11_SHADER_TYPE_DESC md; mt->GetDesc(&md); static const char* bt[] = {"void", "bool", "int", "float"}; uint32_t off = vd.StartOffset + md.Offset; L.push_back({ty->GetMemberTypeName(m), md.Type < 4 ? bt[md.Type] : md.Type == D3D_SVT_UINT ? "uint" : "other", off, md.Rows * md.Columns * 4, md.Rows, md.Columns, md.Elements}); }
+            else L.push_back({vd.Name, "raw", vd.StartOffset, vd.Size, td.Rows, td.Columns, td.Elements}); } }
+    return s;
+}
+std::string disassembleShader(View b) { ComPtr<ID3DBlob> o; if (FAILED(D3DDisassemble(b.p, b.n, 0, nullptr, &o))) throw ParseError("D3DDisassemble failed"); return {static_cast<const char*>(o->GetBufferPointer()), o->GetBufferSize() ? o->GetBufferSize() - 1 : 0}; }
+// Shaders without scalar constants have no materialData cbuffer to report StartTexture; textures then follow viewData's three (shadow noise table, noise, characterFX).
+uint32_t materialTextureBase(const ShaderInfo& s) { if (auto it = s.cbTextureBase.find("ConstBuf__materialData"); it != s.cbTextureBase.end()) return it->second; if (auto it = s.cbTextureBase.find("ConstBuf__viewData"); it != s.cbTextureBase.end()) return it->second + 3; return ~0u; }
+std::map<uint32_t, std::string> materialSlotNames(const ShaderInfo& s) { std::map<uint32_t, std::string> r; uint32_t base = materialTextureBase(s); static const std::string pre = "resourceTables__materialData."; for (auto& b : s.bindings) if (b.kind == D3D_SIT_TEXTURE && b.name.rfind(pre, 0) == 0 && b.slot >= base) r[b.slot - base] = b.name.substr(pre.size()); return r; }
+}
