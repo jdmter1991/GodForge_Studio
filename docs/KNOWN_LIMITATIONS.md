@@ -1,7 +1,7 @@
 # Known limitations
 - Effect parameters and damage or hit-window fields are not decoded; see EFFECT_FORMATS.md and COMBAT_DATA.md.
 - Lighting is a studio setup, not the game's. No frame of the running game was compared.
-- Cloth uses the original grids with GodForge's own solver, and hair and fur motion is entirely ours. Neither has been compared with the running game. Fast moves can stretch cloth briefly, and it does not collide with weapons. See PHYSICS.md.
+- Cloth uses the game's grids and settings with GodForge's own formulas; hair and fur motion is entirely ours. Cloth was compared with the game's baked cutscenes, not with the running game. Fast moves can stretch it briefly, and it does not collide with weapons. See PHYSICS.md.
 - In Jedi Academy, cloth and hair move only with the original-rig profile (608 bones for Kratos), which has not been tested in a running engine. The other profiles keep them rigid.
 - Pose drivers (muscle and corrective shapes) are preserved, not evaluated.
 - Hands stay open in some clips; Thor's hammer is not attached; transparent eye layers are not drawn.
