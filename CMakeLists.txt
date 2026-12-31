@@ -28,3 +28,10 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/tests/tests.cpp)
   add_test(NAME game COMMAND godforge_tests game)
   set_tests_properties(game PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+
+# Optional local research program, never part of a release.
+set(GODFORGE_PROBE "" CACHE FILEPATH "Extra source file to build as godforge_probe")
+if(GODFORGE_PROBE)
+  add_executable(godforge_probe ${GODFORGE_PROBE})
+  target_link_libraries(godforge_probe PRIVATE godforge_core)
+endif()

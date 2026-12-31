@@ -1,0 +1,2 @@
+# Requirements for a future NicJK integration
+Nothing here is implemented. To play this data natively an engine would need: skeletons above 256 bones, more than 4 weapon attachment joints, additive layers, root motion per clip, moves with follow-up windows, layered materials with separate cut-out passes, and a particle system for node graphs. Package schema `godforge.package/1` carries the inputs for each.

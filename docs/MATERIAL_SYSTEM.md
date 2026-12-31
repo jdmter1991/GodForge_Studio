@@ -1,0 +1,10 @@
+# Materials
+A material lists textures with slots, parameters with hashed names, a constant block, and its shaders. The first texture slot comes from the material's `StartTexture`; otherwise from the view data's `StartTexture` + 3; otherwise from the largest of 41, 27 and 11 that does not exceed the lowest slot used.
+
+GodForge runs the **original pixel shader** with the original constants, so layered skin, cloth and metal materials are not re-created by hand. Hair, fur and torn cloth use the separate original depth shader for their cut-out.
+
+- Two transparent eye layers (`MAT_04D597AE99CC6530`, `MAT_ABD2C79E5EFDF440`) have no opaque-pass shader and are skipped.
+- Effect-only overlays are listed in the export metadata, not exported as surfaces.
+- Helheim Zeus and young Kratos have no color texture in the game. They show an 18% grey stand-in until you supply one with Materials > Replace color or `--color MATERIAL=image`.
+
+`bake-material` runs the same shaders in texture space to produce color, normal, AO/roughness/metal and glow maps.

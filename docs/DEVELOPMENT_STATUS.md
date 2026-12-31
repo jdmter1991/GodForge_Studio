@@ -1,0 +1,30 @@
+# Status, 31 December 2026
+| Area | State |
+|---|---|
+| Kratos, Atreus, Thor, Zeus, young Kratos in the viewport | done |
+| Hair, beard and fur colors | done: compared with their textures for all five characters, Mimir, 23 chest pieces and 10 tunics |
+| Armor and weapon rank selection | done |
+| Animations with synchronized weapons | done; grip poses open |
+| Move data | moves, follow-ups, events, timing done; damage and hit windows blocked |
+| Effects | graph and textures done; parameters blocked |
+| Blender export | done |
+| Jedi Academy export | own-proportions profile runs in NicJK; the others pass file checks only |
+| Lossless package | done, tamper check tested |
+| Cloth, hair and fur physics | next |
+
+## Tests
+`unit`: 52 checks on synthetic data. `game`: 45 checks over the five characters, sampling 2,655 clips. Last run: all passed.
+
+## Visual checks
+Kept locally in `evidence/`, which git ignores because the images show game assets.
+
+| Check | File | Result |
+|---|---|---|
+| Default Kratos | `1_default_kratos.png` | pass |
+| Close-up | `2_close_up.png` | pass; transparent eye layers not drawn |
+| Axe | `3_axe.png` | pass; hand partly open |
+| Blades | `4_blades.png` | pass; hand partly open |
+| Shield | `5_shield.png` | pass; shield on the forearm in block and attack |
+| Blender opens | `blender_5_2_kratos.png`, `blender_4_1_kratos.png` | pass |
+| JA loads | `ja_ingame_*.png`, `ja_engine.log` | pass in NicJK Vulkan |
+| Combat preview | `8_combat_preview.png` | pass for confirmed fields |

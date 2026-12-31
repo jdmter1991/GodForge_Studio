@@ -23,7 +23,7 @@ struct RenderModel { Model model; std::vector<GpuPart> parts; std::vector<std::s
 struct Camera { V3 target{0, 1, 0}; float yaw = .35f, pitch = .08f, dist = 3, fov = 35; bool ortho = false; V3 eye() const; M44 view() const; M44 proj(float aspect) const; };
 /// Channels 0..7 of the original characterFX buffer, named from the head shader's blend results.
 struct CharacterFx { float mud = 0, snow = 0, blood = 0, fire = 0, frost = 0, poison = 0, shock = 0, wet = 0; };
-struct ViewSettings { bool showForward = false; int mode = 0; float exposure = 1.15f, keyIntensity = 3.2f, fillIntensity = .7f, rimIntensity = 2.2f, ambient = .55f, keyYaw = -.7f, keyPitch = .75f; V3 background{.16f, .17f, .19f}; bool transparent = false, wireframe = false, shadows = true, skinScatter = true, bones = false, grid = true; float emissiveScale = 1; CharacterFx fx; };
+struct ViewSettings { bool showForward = false; int mode = 0; float exposure = .62f /* a surface facing the lights shows close to its texture color */, keyIntensity = 3.2f, fillIntensity = .7f, rimIntensity = 2.2f, ambient = .55f, keyYaw = -.7f, keyPitch = .75f; V3 background{.16f, .17f, .19f}; bool transparent = false, wireframe = false, shadows = true, skinScatter = true, bones = false, grid = true; float emissiveScale = 1; CharacterFx fx; };
 /// ViewSettings::mode values
 const char* const kViewModes[] = {"Lit", "Albedo", "Normal (world)", "Roughness", "Specular F0", "Metalness", "AO", "Emissive", "Scatter", "Shading model", "Part id", "Material id", "UV checker"};
 struct Image { uint32_t w = 0, h = 0; std::vector<float> rgba; };
