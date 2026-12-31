@@ -1,0 +1,22 @@
+#pragma once
+// Level geometry: the scene tree of placed objects and the instanced static meshes. Layout: docs/LEVELS.md
+#include "resources/resources.h"
+namespace gf {
+struct LevelNode { std::string name, proto; int parent = -1, joint = -1; size_t instance = 0, prototype = 0; M44 world; bool cyclic = false; };
+struct LodRange { float from, to; uint16_t begin, end; }; // distances in metres; draw indices
+/// One placed object. `attach` is zero for geometry that never moves; then the matrix is world space.
+struct StaticCluster { M44 world; V3 center; float radius = 0; uint64_t attach = 0; int joint = -1; std::vector<LodRange> lods; };
+struct StaticDraw { uint16_t box, cluster, part, object; uint32_t flags; };
+struct StaticObject { uint64_t id = 0; std::vector<Guid> path; };
+struct StaticMesh { std::string name; size_t entry = 0; Mesh mesh; std::vector<std::string> materials; std::vector<M44> boxes; /* unit cube [-1,1] to a part's bounding box */ std::vector<StaticCluster> clusters; std::vector<StaticDraw> draws; std::vector<StaticObject> objects; std::vector<size_t> partOffsets; };
+/// Definition only: reads the two halves of a static mesh resource. Vertices are filled in by loadStaticMesh.
+StaticMesh decodeStaticMesh(View data); StaticMesh loadStaticMesh(const Game&, const Wad&, size_t smshEntry, bool vertices = true);
+struct LevelModel { std::string model; int node; }; struct LevelLight { int node; size_t entry; };
+struct LevelScene { std::string wad; std::vector<LevelNode> nodes; std::vector<LevelModel> models; std::vector<LevelLight> lights; std::vector<size_t> meshes; std::unordered_multimap<Guid, int, GuidHash> byKey; /* path key -> nodes */ std::map<size_t, int> rigSize; std::unordered_map<Guid, size_t, GuidHash> protoByGuid; size_t unresolved = 0;
+    /// Nodes along an object's path, outermost first. Paths skip grouping nodes, and leave out nodes that were baked away.
+    std::vector<int> chain(const StaticObject&) const; };
+/// Moves attached placements to the world with the rest pose of the object that carries them. Returns, per attach ID, the owning node.
+struct LevelGeometry { LevelScene scene; std::vector<StaticMesh> meshes; std::map<uint64_t, int> owners; std::vector<std::string> errors; size_t empty = 0, unsure = 0, unplaced = 0; };
+LevelGeometry loadLevel(const Game&, const std::string& wad, bool vertices, const std::function<void(const std::string&)>& progress = {});
+LevelScene loadLevelScene(const Wad&);
+}

@@ -15,6 +15,8 @@ public:
     /// type < 0 matches every type; text uses case-insensitive substring matching. References (type 0) are not indexed.
     std::vector<AssetRow> search(const std::string& text, int type = -1, const std::string& wad = {}, uint32_t limit = 500) const;
     std::vector<ActRow> acts(const std::string& text, const std::string& package = {}, uint32_t limit = 500) const;
+    /// For each name the archive to take it from, using as few archives as possible.
+    std::map<std::string, std::string> homes(const std::vector<std::string>& names, int type) const; std::vector<std::string> levels() const; /* archives with placed static geometry */
     std::map<int, uint64_t> typeCounts() const; uint64_t assetCount() const; static fs::path defaultPath();
 private: void exec(const char*) const; sqlite3* db_ = nullptr;
 };

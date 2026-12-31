@@ -13,7 +13,7 @@ public:
     const std::string& name() const { return name_; }
     const std::vector<WadEntry>& entries() const { return entries_; }
     View data(const WadEntry& e) const { return v_.sub(size_t(e.offset), e.size); }
-    View data(size_t i) const { return data(entries_.at(i)); }
+    View bytes() const { return v_; } View data(size_t i) const { return data(entries_.at(i)); }
     /// First entry with this name/type holding data; -1 if absent.
     int find(std::string_view name, ResType) const;
     int findGuid(const Guid&, ResType) const;
@@ -30,7 +30,9 @@ public:
     size_t count() const { return map_.size(); } bool contains(uint64_t h) const { return map_.count(h) != 0; }
     std::vector<TexBlock> blocks(uint64_t hash) const; // largest mip first
     /// Full GNF (0x100 header + tiled mips, largest first), or empty.
-    std::vector<uint8_t> gnf(uint64_t hash) const;
+    /// `limit` leaves out chunks whose largest mip is bigger; `skipped` tells how many mips that were.
+    std::vector<uint8_t> gnf(uint64_t hash, uint32_t limit = 0, uint32_t* skipped = nullptr) const;
+    std::vector<View> pieces(uint64_t hash, uint32_t limit) const; // where gnf() will read
 private: fs::path path_; std::string name_; std::vector<uint8_t> toc_; std::unordered_map<uint64_t, uint64_t> map_; mutable std::unique_ptr<MappedFile> data_; mutable std::mutex lock_;
 };
 class Lodpack {
@@ -39,6 +41,8 @@ public:
     std::optional<View> find(uint64_t hash) const;
 private: fs::path path_; std::string name_; struct Loc { uint64_t off; uint32_t size; }; std::unordered_map<uint64_t, Loc> map_; mutable std::unique_ptr<MappedFile> data_; mutable std::mutex lock_;
 };
+/// Asks Windows to read mapped ranges ahead, in disk order. A hint only: failures are ignored.
+void prefetch(std::vector<View> ranges);
 /// Read-only virtual filesystem over one installation.
 class Game {
 public:
@@ -49,8 +53,9 @@ public:
     std::string buildString() const;
     std::vector<std::string> wadNames() const;
     std::shared_ptr<Wad> wad(const std::string& name) const;
-    std::vector<uint8_t> streamedGnf(uint64_t hash, std::string* pack = nullptr) const;
+    std::vector<uint8_t> streamedGnf(uint64_t hash, std::string* pack = nullptr, uint32_t limit = 0, uint32_t* skipped = nullptr) const;
     std::optional<View> streamedMesh(uint64_t hash, std::string* pack = nullptr) const;
+    void prefetchTextures(const std::vector<uint64_t>& hashes, uint32_t limit) const;
     const std::vector<std::unique_ptr<Texpack>>& texpacks() const { return tex_; } const std::vector<std::unique_ptr<Lodpack>>& lodpacks() const { return lod_; }
 private: fs::path root_, wads_; std::vector<std::unique_ptr<Texpack>> tex_; std::vector<std::unique_ptr<Lodpack>> lod_; mutable std::map<std::string, std::weak_ptr<Wad>> open_; mutable std::unique_ptr<std::mutex> lock_ = std::make_unique<std::mutex>();
 };

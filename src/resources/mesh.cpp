@@ -3,6 +3,13 @@
 namespace gf {
 static uint32_t typeSize(uint8_t t) { switch (t) { case 0: return 4; case 1: case 4: case 6: case 7: return 2; case 2: case 3: return 4; case 8: return 1; default: throw ParseError("unknown vertex data type " + std::to_string(t)); } }
 static float half(uint16_t h) { uint32_t s = uint32_t(h & 0x8000) << 16, e = h >> 10 & 31, m = h & 1023, r; if (e == 31) r = s | 0x7F800000 | m << 13; else if (e) r = s | (e + 112) << 23 | m << 13; else { float f = float(m) / 16777216.f; return s ? -f : f; } float f; memcpy(&f, &r, 4); return f; }
+/// Part record shared by character meshes and static level meshes.
+SubMesh decodePart(View d, size_t b) {
+    SubMesh s; for (int i = 0; i < 4; ++i) s.partDistances[i] = d.at<float>(b + 4 * i);
+    V3 ext = d.at<V3>(b + 0x10), org = d.at<V3>(b + 0x1C); s.quantScale = ext * 2; s.quantBias = org - ext; s.material = d.at<uint32_t>(b + 0x28); s.streamHash = d.at<uint64_t>(b + 0x5C); s.draw = d.at<uint16_t>(b + 0x64);
+    size_t ao = b + d.at<uint32_t>(b + 0x54); uint8_t ac = d.at<uint8_t>(ao - 5); for (uint8_t i = 0; i < ac; ++i) { View a = d.sub(ao + 8ull * i, 8); s.attributes.push_back({a.p[0], a.p[1], a.p[2], a.p[3], a.p[4]}); }
+    return s;
+}
 Mesh decodeMeshDefinition(View d) {
     Mesh m; uint32_t n = d.at<uint16_t>(0x38); m.groupCount = n;
     for (uint32_t g = 0; g < n; ++g) {
@@ -10,9 +17,7 @@ Mesh decodeMeshDefinition(View d) {
         for (uint32_t l = 0; l < lods; ++l) {
             size_t lo = go + d.at<uint32_t>(go + 0x3C + 4ull * l); uint32_t pc = d.at<uint32_t>(lo); if (pc > 65536) throw ParseError("implausible part count"); size_t po = lo + 12;
             for (uint32_t c = 0; c < pc; ++c) {
-                size_t b = po + 4ull * c + d.at<uint32_t>(po + 4ull * c); SubMesh s; s.group = int(g); s.lod = int(l); s.part = int(c); s.bone = bone; for (int i = 0; i < 4; ++i) s.partDistances[i] = d.at<float>(b + 4 * i);
-                V3 ext = d.at<V3>(b + 0x10), org = d.at<V3>(b + 0x1C); s.quantScale = ext * 2; s.quantBias = org - ext; s.material = d.at<uint32_t>(b + 0x28); s.streamHash = d.at<uint64_t>(b + 0x5C); s.draw = d.at<uint16_t>(b + 0x64);
-                size_t ao = b + d.at<uint32_t>(b + 0x54); uint8_t ac = d.at<uint8_t>(ao - 5); for (uint8_t i = 0; i < ac; ++i) { View a = d.sub(ao + 8ull * i, 8); s.attributes.push_back({a.p[0], a.p[1], a.p[2], a.p[3], a.p[4]}); }
+                size_t b = po + 4ull * c + d.at<uint32_t>(po + 4ull * c); SubMesh s = decodePart(d, b); s.group = int(g); s.lod = int(l); s.part = int(c); s.bone = bone;
                 m.parts.push_back(std::move(s)); // vertex/index offsets are re-read in decodeSubMeshVertices
             }
         }
@@ -20,8 +25,10 @@ Mesh decodeMeshDefinition(View d) {
     return m;
 }
 static size_t partBase(View d, const SubMesh& s) { size_t go = d.at<uint32_t>(0x4C + 4ull * s.group), po = go + d.at<uint32_t>(go + 0x3C + 4ull * s.lod) + 12 + 4ull * s.part; return po + d.at<uint32_t>(po); }
-void decodeSubMeshVertices(SubMesh& s, View d, View data) {
-    size_t b = partBase(d, s); uint32_t io = d.at<uint32_t>(b + 0x30), vo = d.at<uint32_t>(b + 0x38), vc = d.at<uint32_t>(b + 0x40), ic = d.at<uint32_t>(b + 0x44); (void)vo; size_t ao = b + d.at<uint32_t>(b + 0x54), bo = b + d.at<uint32_t>(b + 0x58); uint8_t bc = d.at<uint8_t>(ao - 8);
+void decodeSubMeshAt(SubMesh& s, View d, View data, size_t b);
+void decodeSubMeshVertices(SubMesh& s, View d, View data) { decodeSubMeshAt(s, d, data, partBase(d, s)); }
+void decodeSubMeshAt(SubMesh& s, View d, View data, size_t b) {
+    uint32_t io = d.at<uint32_t>(b + 0x30), vo = d.at<uint32_t>(b + 0x38), vc = d.at<uint32_t>(b + 0x40), ic = d.at<uint32_t>(b + 0x44); (void)vo; size_t ao = b + d.at<uint32_t>(b + 0x54), bo = b + d.at<uint32_t>(b + 0x58); uint8_t bc = d.at<uint8_t>(ao - 8);
     if (vc > 4000000 || ic > 30000000) throw ParseError("implausible vertex/index count");
     std::vector<uint32_t> off(bc), stride(bc, 0); for (uint8_t i = 0; i < bc; ++i) off[i] = d.at<uint32_t>(bo + 4ull * i);
     for (auto& a : s.attributes) if (a.buffer < bc) stride[a.buffer] = std::max<uint32_t>(stride[a.buffer], a.offset + a.count * typeSize(a.type)); for (auto& x : stride) x = (x + 3) & ~3u;

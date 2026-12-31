@@ -37,13 +37,19 @@ std::vector<TexBlock> Texpack::blocks(uint64_t h) const {
         r.push_back({uint64_t(v.at<uint32_t>(q)) << 4, v.at<uint32_t>(q + 4), v.at<uint64_t>(q + 8), v.at<uint8_t>(q + 16), v.at<uint8_t>(q + 17), v.at<uint16_t>(q + 18), v.at<uint16_t>(q + 20), v.at<uint16_t>(q + 22)}); o = v.at<uint64_t>(q + 24); }
     std::reverse(r.begin(), r.end()); return r;
 }
-std::vector<uint8_t> Texpack::gnf(uint64_t h) const {
-    auto bl = blocks(h); if (bl.empty()) return {}; { std::lock_guard g(lock_); if (!data_) data_ = std::make_unique<MappedFile>(path_); } View v = data_->view(); std::vector<uint8_t> hdr, body;
-    for (auto& b : bl) { size_t o = size_t(b.offset); uint32_t dataOff = v.at<uint32_t>(o + 4);
+std::vector<uint8_t> Texpack::gnf(uint64_t h, uint32_t limit, uint32_t* skipped) const {
+    auto bl = blocks(h); if (bl.empty()) return {}; uint32_t full = std::max(bl[0].width, bl[0].height); size_t from = 0; while (limit && from + 1 < bl.size() && std::max(bl[from].width, bl[from].height) > limit) ++from; if (skipped) { *skipped = 0; for (uint32_t w = std::max(bl[from].width, bl[from].height); w && w < full; w *= 2) ++*skipped; } { std::lock_guard g(lock_); if (!data_) data_ = std::make_unique<MappedFile>(path_); } View v = data_->view(); std::vector<uint8_t> hdr, body;
+    for (size_t i = 0; i < bl.size(); ++i) { auto& b = bl[i]; size_t o = size_t(b.offset); uint32_t dataOff = v.at<uint32_t>(o + 4);
         if (dataOff == 0x124) { View g = v.sub(o + 0x10, 0x100); hdr = g.copy(); } else if (dataOff != 0x20) throw ParseError("unknown texpack chunk header size " + std::to_string(dataOff));
-        View d = v.sub(o + dataOff, b.rawSize); body.insert(body.end(), d.p, d.p + d.n); }
+        if (i < from) continue; View d = v.sub(o + dataOff, b.rawSize); body.insert(body.end(), d.p, d.p + d.n); }
     if (hdr.empty()) return {}; hdr.insert(hdr.end(), body.begin(), body.end()); return hdr;
 }
+std::vector<View> Texpack::pieces(uint64_t h, uint32_t limit) const { auto bl = blocks(h); if (bl.empty()) return {}; { std::lock_guard g(lock_); if (!data_) data_ = std::make_unique<MappedFile>(path_); } View v = data_->view(); size_t from = 0; while (limit && from + 1 < bl.size() && std::max(bl[from].width, bl[from].height) > limit) ++from; std::vector<View> r; for (size_t i = from; i < bl.size(); ++i) if (bl[i].offset < v.n) r.push_back(v.sub(size_t(bl[i].offset), std::min<size_t>(v.n - size_t(bl[i].offset), bl[i].rawSize + 0x124ull))); return r; }
+void prefetch(std::vector<View> r) {
+    std::sort(r.begin(), r.end(), [](auto& a, auto& b) { return a.p < b.p; }); std::vector<WIN32_MEMORY_RANGE_ENTRY> e; for (auto& v : r) { if (!v.n) continue; auto* a = const_cast<uint8_t*>(v.p); if (!e.empty()) { auto* end = static_cast<uint8_t*>(e.back().VirtualAddress) + e.back().NumberOfBytes; if (a <= end + 262144) { e.back().NumberOfBytes = size_t(std::max(end, a + v.n) - static_cast<uint8_t*>(e.back().VirtualAddress)); continue; } } e.push_back({a, v.n}); }
+    for (size_t i = 0; i < e.size(); i += 256) PrefetchVirtualMemory(GetCurrentProcess(), std::min<size_t>(256, e.size() - i), &e[i], 0);
+}
+void Game::prefetchTextures(const std::vector<uint64_t>& hs, uint32_t limit) const { std::vector<View> r; for (auto h : hs) for (auto& t : tex_) if (t->contains(h)) { auto p = t->pieces(h, limit); r.insert(r.end(), p.begin(), p.end()); break; } prefetch(std::move(r)); }
 Lodpack::Lodpack(const fs::path& p) : path_(p), name_(utf8(p.stem())) {
     auto toc = slurp(fs::path(p) += ".toc"); View v(toc); uint32_t g = v.at<uint32_t>(0), m = v.at<uint32_t>(4); size_t mo = 16 + 24ull * g; v.check(mo, 24ull * m); map_.reserve(m);
     for (uint32_t i = 0; i < m; ++i) { size_t o = mo + 24ull * i; uint32_t gi = v.at<uint32_t>(o); if (gi >= g) throw ParseError("lodpack group index"); map_[v.at<uint64_t>(o + 8)] = {v.at<uint64_t>(16 + 24ull * gi) + v.at<uint32_t>(o + 4), v.at<uint32_t>(o + 16)}; }
@@ -69,6 +75,6 @@ Game::Game(fs::path r) : root_(std::move(r)) {
 std::string Game::buildString() const { auto p = (root_ / "GoW.exe").wstring(); DWORD h, n = GetFileVersionInfoSizeW(p.c_str(), &h); if (!n) return "unknown"; std::vector<char> b(n); GetFileVersionInfoW(p.c_str(), 0, n, b.data()); struct T { WORD l, c; }* t; UINT k; if (!VerQueryValueW(b.data(), L"\\VarFileInfo\\Translation", (void**)&t, &k) || !k) return "unknown"; wchar_t q[64]; swprintf(q, 64, L"\\StringFileInfo\\%04x%04x\\ProductVersion", t->l, t->c); wchar_t* s; if (!VerQueryValueW(b.data(), q, (void**)&s, &k)) return "unknown"; return utf8(fs::path(s)); }
 std::vector<std::string> Game::wadNames() const { std::vector<std::string> r; for (auto& e : fs::directory_iterator(wads_)) if (e.path().extension() == ".wad") r.push_back(lower(utf8(e.path().stem()))); std::sort(r.begin(), r.end()); return r; }
 std::shared_ptr<Wad> Game::wad(const std::string& n) const { auto k = lower(n); if (k.find_first_of("/\\:") != k.npos) throw std::runtime_error("bad archive name"); std::lock_guard g(*lock_); if (auto p = open_[k].lock()) return p; auto p = std::make_shared<Wad>(wads_ / (k + ".wad")); open_[k] = p; return p; }
-std::vector<uint8_t> Game::streamedGnf(uint64_t h, std::string* pk) const { for (auto& t : tex_) if (t->contains(h)) { if (pk) *pk = t->name(); return t->gnf(h); } return {}; }
+std::vector<uint8_t> Game::streamedGnf(uint64_t h, std::string* pk, uint32_t limit, uint32_t* skipped) const { for (auto& t : tex_) if (t->contains(h)) { if (pk) *pk = t->name(); return t->gnf(h, limit, skipped); } return {}; }
 std::optional<View> Game::streamedMesh(uint64_t h, std::string* pk) const { for (auto& t : lod_) if (auto v = t->find(h)) { if (pk) *pk = t->name(); return v; } return {}; }
 }

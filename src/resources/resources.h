@@ -10,11 +10,11 @@ struct Texture {
     std::array<uint8_t, 4> swizzle{4, 5, 6, 7}; // GNF destination select: 0=0 1=1 4..7=RGBA
     std::vector<Mip> mips; std::vector<uint8_t> pixels; // linear (detiled), original block compression preserved
 };
-Texture decodeGnf(View gnf);
+Texture decodeGnf(View gnf, uint32_t missingMips = 0); // missingMips: largest mips left out of the data
 void detile(const uint8_t* src, size_t srcSize, uint8_t* dst, uint32_t elemsW, uint32_t elemsH, uint32_t bytesPerElem);
 uint64_t textureHashFromName(std::string_view name);
 /// Resolves full-resolution streamed mips, falling back to the WAD-resident tail.
-std::optional<Texture> loadTexture(const Game&, const Wad&, const std::string& entryName);
+std::optional<Texture> loadTexture(const Game&, const Wad&, const std::string& entryName, uint32_t limit = 0);
 // ---- geometry ----
 struct Attribute { uint8_t semantic, type, count, offset, buffer; };
 struct SubMesh {
