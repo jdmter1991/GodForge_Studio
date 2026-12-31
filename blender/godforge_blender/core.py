@@ -1,0 +1,160 @@
+"""Turns a GodForge GLB into a finished Blender scene: materials, bone collections, actions and root motion."""
+import json, os
+import bpy
+from mathutils import Matrix, Vector
+
+MAIN = ("Pelvis", "Back", "Neck", "Head", "Clavicle", "UpperArm", "LowerArm", "Wrist", "UpperLeg", "LowerLeg", "Ankle", "Toe",
+        "Index", "Middle", "Ring", "Pinky", "Thum")
+FACE = ("Cheek", "Lid", "Brow", "Lip", "Nostril", "Eye", "eye1", "Jaw", "Chin")
+
+
+def read_meta(path):
+    """Reads the JSON chunk of a GLB without loading the binary data."""
+    with open(path, "rb") as f:
+        head = f.read(20)
+        if head[:4] != b"glTF":
+            raise ValueError("Not a GLB file: " + path)
+        doc = json.loads(f.read(int.from_bytes(head[12:16], "little")))
+    scene = doc.get("scenes", [{}])[doc.get("scene", 0)]
+    return doc, scene.get("extras", {}).get("godforge", {})
+
+
+def finish_material(mat, info):
+    if not mat.use_nodes:
+        return
+    tree, nodes = mat.node_tree, mat.node_tree.nodes
+    bsdf = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None:
+        return
+    for key, value in info.items():
+        mat["godforge_" + key] = json.dumps(value) if isinstance(value, (dict, list)) else value
+    if bsdf.inputs["Alpha"].is_linked:
+        # Hair, fur and torn cloth are dithered in the game: feed the coverage straight in instead of a hard cut.
+        src = bsdf.inputs["Alpha"].links[0].from_node
+        tex = next((n for n in nodes if n.type == "TEX_IMAGE" and n.image and n.image.name.startswith(mat.name + "_color")), None)
+        if tex is not None:
+            tree.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+            if src.type == "MATH" and not any(o.is_linked for o in src.outputs):
+                nodes.remove(src)
+        if hasattr(mat, "surface_render_method"):
+            mat.surface_render_method = "DITHERED"
+        if hasattr(mat, "blend_method"):
+            mat.blend_method = "HASHED"
+        if hasattr(mat, "shadow_method"):
+            mat.shadow_method = "HASHED"
+    orm = next((n for n in nodes if n.type == "TEX_IMAGE" and n.image and n.image.name.startswith(mat.name + "_orm")), None)
+    spec = bsdf.inputs.get("Specular IOR Level") or bsdf.inputs.get("Specular")
+    if orm is not None and spec is not None:
+        # The alpha channel holds the game's own sqrt(F0 / 0.16); Blender's specular 0..1 spans F0 0..0.08.
+        orm.image.alpha_mode = "CHANNEL_PACKED"
+        power = nodes.new("ShaderNodeMath"); power.operation = "POWER"; power.inputs[1].default_value = 2.0
+        scale = nodes.new("ShaderNodeMath"); scale.operation = "MULTIPLY"; scale.inputs[1].default_value = 2.0; scale.use_clamp = True
+        power.location, scale.location = (orm.location.x + 280, orm.location.y - 220), (orm.location.x + 440, orm.location.y - 220)
+        power.label = scale.label = "Original specular"
+        tree.links.new(orm.outputs["Alpha"], power.inputs[0]); tree.links.new(power.outputs[0], scale.inputs[0]); tree.links.new(scale.outputs[0], spec)
+    if info.get("skin"):
+        weight = bsdf.inputs.get("Subsurface Weight") or bsdf.inputs.get("Subsurface")
+        image = bpy.data.images.get(info.get("scatterImage", ""))
+        if weight is not None:
+            weight.default_value = 0.12
+            bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.35, 0.2)
+            if "Subsurface Scale" in bsdf.inputs:
+                bsdf.inputs["Subsurface Scale"].default_value = 0.012
+        if image is not None:
+            node = nodes.new("ShaderNodeTexImage"); node.image = image; node.label = "Original scatter channels (reference)"
+            node.location = (bsdf.location.x - 700, bsdf.location.y - 900)
+
+
+def bone_collections(arm):
+    data = arm.data
+    if not hasattr(data, "collections"):
+        return
+    sets = {n: data.collections.new(n) for n in ("Body", "Face", "Weapons", "Helpers")}
+    for old in [c for c in data.collections if c.name not in sets]:
+        data.collections.remove(old)
+    for b in data.bones:
+        name = b.name
+        if ":" in name or "Weapon" in name:
+            key = "Weapons"
+        elif name.startswith("JO") and any(f in name for f in FACE):
+            key = "Face"
+        elif name.startswith("JO") and any(m in name for m in MAIN) and "Twist" not in name and "Tip" not in name:
+            key = "Body"
+        else:
+            key = "Helpers"
+        sets[key].assign(b)
+    sets["Helpers"].is_visible = sets["Face"].is_visible = False
+
+
+def in_place_copy(arm, action, bone_name):
+    """Duplicates an action without the horizontal travel of the root-motion joint. The original action keeps it."""
+    bone = arm.data.bones.get(bone_name)
+    path = 'pose.bones["%s"].location' % bone_name
+    curves = [action.fcurves.find(path, index=i) for i in range(3)]
+    if bone is None or any(c is None for c in curves):
+        return None
+    if max(len(c.keyframe_points) for c in curves) < 2:
+        return None
+    copy = action.copy(); copy.name = action.name + " (in place)"; copy.use_fake_user = True
+    rest = bone.matrix_local.to_3x3(); inverse = rest.inverted()
+    curves = [copy.fcurves.find(path, index=i) for i in range(3)]
+    count = min(len(c.keyframe_points) for c in curves)
+    first = None
+    for k in range(count):
+        v = rest @ Vector([c.keyframe_points[k].co[1] for c in curves])
+        # Armature space is Z up here because the importer converts axes.
+        first = first or Vector((v.x, v.y))
+        v = inverse @ Vector((first.x, first.y, v.z))
+        for i, c in enumerate(curves):
+            c.keyframe_points[k].co[1] = v[i]
+    for c in curves:
+        c.update()
+    copy["godforge_variant"] = "in-place"
+    return copy
+
+
+def build(path, in_place=True, context=None):
+    """Imports a GodForge GLB. Returns (armature, meta)."""
+    context = context or bpy.context
+    doc, meta = read_meta(path)
+    fps = {a.get("extras", {}).get("godforge", {}).get("fps") for a in doc.get("animations", [])} - {None}
+    context.scene.render.fps = int(round(max(fps))) if fps else 30
+    before, acts = set(bpy.data.objects), set(bpy.data.actions)
+    bpy.ops.import_scene.gltf(filepath=path, bone_heuristic="TEMPERANCE", guess_original_bind_pose=False)
+    new = [o for o in bpy.data.objects if o not in before]
+    arm = next((o for o in new if o.type == "ARMATURE"), None)
+    infos = {m["name"]: m.get("extras", {}).get("godforge", {}) for m in doc.get("materials", [])}
+    used = {s.material for o in new if o.type == "MESH" for s in o.material_slots if s.material}
+    images = {i["name"] for i in doc.get("images", [])}
+    for m in used:
+        finish_material(m, infos.get(m.name.rsplit(".", 1)[0], infos.get(m.name, {})))
+        if "godforge" in m:
+            del m["godforge"]
+    label = meta.get("character", {}).get("label", "GodForge character")
+    if arm is not None:
+        arm.name = arm.data.name = label
+        arm["godforge"] = json.dumps(meta)
+        # The game's forward axis is -Z, which Blender's importer turns into +Y. Face the front view instead.
+        arm.rotation_mode = "XYZ"; arm.rotation_euler = (0, 0, 3.141592653589793)
+        arm.data.display_type = "STICK"; arm.show_in_front = False
+        bone_collections(arm)
+        by_name = {a["name"]: a.get("extras", {}).get("godforge", {}) for a in doc.get("animations", [])}
+        made = [a for a in bpy.data.actions if a not in acts]
+        for a in made:
+            for name, info in by_name.items():
+                if a.name == name or a.name.startswith(name + "_"):
+                    a.name = name
+                    for k, v in info.items():
+                        a["godforge_" + k] = v
+            a.use_fake_user = True
+            if in_place:
+                in_place_copy(arm, a, meta.get("rootMotionJoint", "JOPelvis1"))
+        if made and arm.animation_data:
+            for t in arm.animation_data.nla_tracks:
+                t.mute = True
+            arm.animation_data.action = made[0]
+            context.scene.frame_start, context.scene.frame_end = 0, int(made[0].frame_range[1])
+    for i in bpy.data.images:
+        if i.name in images and not i.packed_file and i.has_data:
+            i.pack()
+    return arm, meta

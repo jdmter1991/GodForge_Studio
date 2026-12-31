@@ -12,7 +12,7 @@ add_compile_definitions(UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECUR
 file(GLOB CORE_SRC CONFIGURE_DEPENDS src/core/*.cpp src/archives/*.cpp src/resources/*.cpp src/index/*.cpp src/render/*.cpp src/export/*.cpp)
 add_library(godforge_core STATIC ${CORE_SRC})
 target_include_directories(godforge_core PUBLIC src)
-target_link_libraries(godforge_core PUBLIC gf_json DirectXTex d3d11 dxgi d3dcompiler dxguid winsqlite3 windowscodecs ole32)
+target_link_libraries(godforge_core PUBLIC gf_json gf_meshopt DirectXTex d3d11 dxgi d3dcompiler dxguid winsqlite3 windowscodecs ole32)
 add_executable(godforge src/cli/main.cpp)
 target_link_libraries(godforge PRIVATE godforge_core)
 if(EXISTS ${CMAKE_SOURCE_DIR}/src/gui/main.cpp)
