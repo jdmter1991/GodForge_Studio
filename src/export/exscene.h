@@ -16,5 +16,5 @@ void bakeScene(ExScene&, Scene&, Renderer&, uint32_t size, const std::function<b
 ExClip sampleAct(const ExScene&, Scene&, int act, int clip = -1);
 struct GlbOptions { bool embedTextures = true; };
 void writeGlb(const fs::path&, const ExScene&, const std::vector<ExClip>&, const GlbOptions& = {});
-std::vector<uint8_t> encodePng(const Image&, bool srgb);
+std::vector<uint8_t> encodePng(const Image&, bool srgb); std::vector<uint8_t> encodeJpg(const Image&, bool srgb); /* quality 95, alpha dropped */
 }
