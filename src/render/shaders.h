@@ -4,8 +4,11 @@ namespace gf {
 inline const char* kVsCommon = R"(
 struct VIn { float3 p:POSITION; float3 n:NORMAL; float4 t:TANGENT; float2 uv0:TEXCOORD0; float2 uv1:TEXCOORD1; uint4 j:BLENDINDICES; float4 w:BLENDWEIGHT; uint id:SV_VertexID; };
 cbuffer Frame : register(b0) { float4x4 gViewProj; float4x4 gPlace; float4 gShift; int4 gMode; };
-StructuredBuffer<float4x4> gBones : register(t0);
-float4x4 skinM(VIn i) { return gBones[i.j.x]*i.w.x + gBones[i.j.y]*i.w.y + gBones[i.j.z]*i.w.z + gBones[i.j.w]*i.w.w; }
+// Explicit rows: matrix packing flags are not applied to a bare StructuredBuffer<float4x4>.
+struct BoneRows { float4 r0, r1, r2, r3; };
+StructuredBuffer<BoneRows> gBones : register(t0);
+float4x4 boneM(uint j) { BoneRows b = gBones[j]; return float4x4(b.r0, b.r1, b.r2, b.r3); }
+float4x4 skinM(VIn i) { return boneM(i.j.x)*i.w.x + boneM(i.j.y)*i.w.y + boneM(i.j.z)*i.w.z + boneM(i.j.w)*i.w.w; }
 float4 clipPos(float3 wp, VIn i, bool bake) {
   if (bake) { float2 uv = (gMode.x ? i.uv1 : i.uv0) - gPlace[0].xy; return float4((uv.x*gShift.z + gShift.x)/gShift.y*2-1, 1-(uv.y*gShift.z)/gShift.w*2, 0.5, 1); }
   float4 c = mul(float4(wp,1), gViewProj); c.x += gShift.x * c.w; return c; }
