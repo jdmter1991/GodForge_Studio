@@ -1,5 +1,5 @@
 # Working on GodForge Studio
-- C++20, CMake, VS2022. Core library `src/{core,archives,resources,render,export,index}`, app `src/gui`, command line `src/cli`, tests `tests/tests.cpp`.
+- C++20, CMake, VS2022. Core library `src/{core,archives,resources,physics,render,export,index}`, app `src/gui`, command line `src/cli`, tests `tests/tests.cpp`.
 - Verify with `ctest --test-dir build -C Release`. `unit` uses synthetic data; `game` needs an installed copy and takes about 20 seconds.
 - The game folder and the Jedi Academy installation are read-only. Never commit game data, renders of game assets, shader binaries or disassembly. `evidence/` and `research/probe/` are ignored for that reason.
 - Every parser goes through the bounds-checked `View`; malformed input must throw, never read out of range.

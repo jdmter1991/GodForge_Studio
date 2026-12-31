@@ -28,7 +28,7 @@ Mesh loadMesh(const Game&, const Wad&, size_t mgEntry, bool decodeVertices = tru
 Mesh decodeMeshDefinition(View def);
 void decodeSubMeshVertices(SubMesh&, View def, View data);
 // ---- skeleton ----
-struct Bone { std::string name; int parent = -1; uint16_t flags = 0; uint16_t firstChild = 0xFFFF, nextSibling = 0xFFFF; M44 local, world, invBind; bool hasInvBind = false; };
+struct Bone { std::string name; int parent = -1; uint16_t flags = 0; uint16_t firstChild = 0xFFFF, nextSibling = 0xFFFF; M44 local, world, invBind; /* stays identity when the rig stores none: its vertices are in joint space already */ bool hasInvBind = false; };
 struct Skeleton { std::string name, sourcePath; std::vector<Bone> bones; int find(std::string_view) const; void updateWorld(); };
 Skeleton decodeSkeleton(View, std::string name);
 // ---- materials ----

@@ -1,7 +1,7 @@
 """Turns a GodForge GLB into a finished Blender scene: materials, bone collections, actions and root motion."""
 import json, os
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 MAIN = ("Pelvis", "Back", "Neck", "Head", "Clavicle", "UpperArm", "LowerArm", "Wrist", "UpperLeg", "LowerLeg", "Ankle", "Toe",
         "Index", "Middle", "Ring", "Pinky", "Thum")
@@ -108,28 +108,53 @@ def set_action(owner, action):
 
 
 def in_place_copy(arm, action, bone_name):
-    """Duplicates an action without the horizontal travel of the root-motion joint. The original action keeps it."""
+    """Duplicates an action without the horizontal travel of the root-motion joint. The original action keeps it.
+    The travel may sit on any joint above the hips, and weapons hang from the top joint, so the top joint takes it out for all."""
     bone = arm.data.bones.get(bone_name)
-    path = 'pose.bones["%s"].location' % bone_name
-    curves = [find_curve(action, path, i) for i in range(3)]
-    if bone is None or any(c is None for c in curves):
+    if bone is None:
         return None
-    if max(len(c.keyframe_points) for c in curves) < 2:
+    chain = [bone]
+    while chain[-1].parent:
+        chain.append(chain[-1].parent)
+    chain.reverse()
+    top = chain[0]
+    parts = {"location": (0, 0, 0), "rotation_quaternion": (1, 0, 0, 0), "scale": (1, 1, 1)}
+
+    def value(b, what, frame):
+        path = 'pose.bones["%s"].%s' % (b.name, what)
+        rest = getattr(arm.pose.bones[b.name], what)
+        out = []
+        for i in range(len(parts[what])):
+            c = find_curve(action, path, i)
+            out.append(rest[i] if c is None else c.evaluate(frame))
+        return out
+
+    def hips(frame):
+        m = Matrix.Identity(4)
+        for b in chain:
+            offset = b.matrix_local if b.parent is None else b.parent.matrix_local.inverted() @ b.matrix_local
+            m = m @ offset @ Matrix.LocRotScale(Vector(value(b, "location", frame)), Quaternion(value(b, "rotation_quaternion", frame)), Vector(value(b, "scale", frame)))
+        return m.translation
+
+    start, end = int(action.frame_range[0]), int(action.frame_range[1])
+    if end <= start:
         return None
-    copy = action.copy(); copy.name = action.name + " (in place)"; copy.use_fake_user = True
-    rest = bone.matrix_local.to_3x3(); inverse = rest.inverted()
-    curves = [find_curve(copy, path, i) for i in range(3)]
-    count = min(len(c.keyframe_points) for c in curves)
-    first = None
-    for k in range(count):
-        v = rest @ Vector([c.keyframe_points[k].co[1] for c in curves])
+    first, turn, keys = hips(start), top.matrix_local.to_3x3().inverted(), []
+    for f in range(start, end + 1):
+        d = hips(f) - first
         # Armature space is Z up here because the importer converts axes.
-        first = first or Vector((v.x, v.y))
-        v = inverse @ Vector((first.x, first.y, v.z))
-        for i, c in enumerate(curves):
-            c.keyframe_points[k].co[1] = v[i]
-    for c in curves:
-        c.update()
+        keys.append(Vector(value(top, "location", f)) - turn @ Vector((d.x, d.y, 0)))
+    copy = action.copy(); copy.name = action.name + " (in place)"; copy.use_fake_user = True
+    data = arm.animation_data or arm.animation_data_create()
+    before = data.action
+    set_action(arm, copy)
+    pose = arm.pose.bones[top.name]; held = pose.location.copy()
+    for f, v in zip(range(start, end + 1), keys):
+        pose.location = v
+        pose.keyframe_insert("location", frame=f)
+    pose.location = held
+    if before is not None:
+        set_action(arm, before)
     copy["godforge_variant"] = "in-place"
     return copy
 

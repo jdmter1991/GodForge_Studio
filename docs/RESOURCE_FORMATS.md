@@ -6,6 +6,7 @@
 | 1, 0x05 | pose drivers (PCA, DCL) | preserved |
 | 1, 0x07 | WND, WLP | preserved |
 | 1, 0x09 | PHY physics | preserved |
+| 1, 0x18 | `SCR_cloth` cloth setup | decoded, see PHYSICS.md |
 | 1, 0x0B | shader | used as is |
 | 1, 0x14 | material | decoded |
 | 1, 0x3D | object with skeleton (`go*`, `goProto*`) | decoded |

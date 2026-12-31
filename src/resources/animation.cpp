@@ -95,7 +95,7 @@ std::vector<Act> parseActs(View d, View as) {
     return out;
 }
 AnimPackage::AnimPackage(const Game& g, const std::string& wad, const std::string& anm, const Skeleton& sk) : wadp_(g.wad(wad)), wadName_(wad), name_(anm) {
-    int e = wadp_->find(anm, ResType::Anim); if (e < 0) throw ParseError(wad + " has no " + anm); d_ = wadp_->data(size_t(e)); if (d_.at<uint32_t>(0) != 0x10000002) throw ParseError("unknown animation package version"); fs::path as = g.wadDir() / (wad + ".as"); if (fs::exists(as)) as_ = std::make_unique<MappedFile>(as); rig_ = decodeRigLayout(d_, sk); acts_ = parseActs(d_, as_ ? as_->view() : View{});
+    int e = wadp_->find(anm, ResType::Anim); if (e < 0) throw ParseError(wad + " has no " + anm); d_ = wadp_->data(size_t(e)); if (d_.at<uint32_t>(0) != 0x10000002) throw ParseError("unknown animation package version"); fs::path as = g.wadDir() / (wad + ".as"); if (fs::exists(as)) as_ = std::make_unique<MappedFile>(as); { Skeleton own = sk; while (!own.bones.empty() && own.bones.back().name.rfind("GF_", 0) == 0) own.bones.pop_back(); /* joints added by GodForge */ rig_ = decodeRigLayout(d_, own); } acts_ = parseActs(d_, as_ ? as_->view() : View{});
 }
 View AnimPackage::container(const Act& a) const { if (!a.streamed) return d_; if (!as_) throw ParseError("streamed animation file is missing"); return as_->view(); }
 std::shared_ptr<SkinClip> AnimPackage::clip(const Act& a, const ClipRef& c) const { if (!c.hasSkin) throw ParseError("clip has no skeletal track"); return std::make_shared<SkinClip>(container(a).from(size_t(c.skin))); }

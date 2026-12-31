@@ -34,6 +34,7 @@ void setupScene(const Args& a, Renderer& r, Scene& sc) { nlohmann::json proj; if
     for (auto [i, e] = a.opt.equal_range("gear"); i != e; ++i) { std::vector<std::string> k; std::string t; for (char c : i->second + ":") if (c == ':') { k.push_back(t); t.clear(); } else t += c; if (k.size() == 2) k.insert(k.begin(), "body"); if (k.size() != 3 || !sc.select(k[0], k[1], k[2])) throw std::runtime_error("unknown gear choice '" + i->second + "'"); }
     for (auto [i, e] = a.opt.equal_range("hide"); i != e; ++i) if (auto* x = sc.item(i->second)) x->shown = false; for (auto [i, e] = a.opt.equal_range("show"); i != e; ++i) if (auto* x = sc.item(i->second)) x->shown = true;
     for (auto [i, e] = a.opt.equal_range("state"); i != e; ++i) { auto k = i->second.find(':'), t = i->second.rfind('@'); if (k == std::string::npos || !sc.setState(i->second.substr(0, k), i->second.substr(k + 1, t == std::string::npos ? t : t - k - 1), t == std::string::npos ? 0 : std::stof(i->second.substr(t + 1)))) throw std::runtime_error("unknown weapon state"); }
+    if (a.has("no-cloth")) sc.physics.cloth = false; if (a.has("no-hair")) sc.physics.hair = false; if (a.has("no-physics")) sc.physics.cloth = sc.physics.hair = false; if (a.has("wind")) { float x = a.num("wind", 0), d = a.num("wind-direction", 0) * .0174533f; sc.physics.wind = {x * std::sin(d), 0, x * std::cos(d)}; }
     for (auto [i, e] = a.opt.equal_range("color"); i != e; ++i) { auto k = i->second.find('='); if (k == std::string::npos) throw std::runtime_error("--color expects MATERIAL=image"); MaterialOverride o; o.color = i->second.substr(k + 1); r.overrideMaterial(sc.def.wad, i->second.substr(0, k), o); }
 }
 int render(const Args& a) { Game g = openGame(a); Renderer r(g); Scene sc(g, r); setupScene(a, r, sc);
@@ -95,7 +96,7 @@ const struct { const char* name; int (*run)(const Args&); const char* help; } kC
     {"export-combat", exportCombat, "export-combat <character>|<wad> <model> --out f.json [--filter text] [--no-raw]    moves, transitions and timed events"},
     {"export-ja", exportJaCmd, "export-ja <character> --out folder [--profile own|standard|original] [--name model] [--ja base folder] [--vertices 32000] [--size 1024] [--anim name]..."},
     {"validate-ja", validateJa, "validate-ja <file.pk3> [--name model] [--frame n] [--out pose.obj]    read a JA export back and check it"},
-    {"render", render, "render <character>|<wad> <model> --out f.png [--gear [item:]slot:option]... [--anim name --time s | --strip n] [--focus joint --dist m] [--view albedo]"},
+    {"render", render, "render <character>|<wad> <model> --out f.png [--gear [item:]slot:option]... [--anim name --time s | --strip n] [--focus joint --dist m] [--view albedo] [--no-physics|--no-cloth|--no-hair] [--wind m/s --wind-direction deg]"},
 };
 }
 int main(int argc, char** argv) try { Args a(argc, argv); for (auto& c : kCommands) if (a.cmd == c.name) return c.run(a); printf("GodForge Studio %s command line\n", GODFORGE_VERSION); for (auto& c : kCommands) printf("  %s\n", c.help); return a.cmd.empty() || a.cmd == "help" || a.cmd == "--help" ? 0 : 1; }

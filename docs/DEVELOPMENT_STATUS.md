@@ -10,7 +10,7 @@
 | Blender export | done |
 | Jedi Academy export | own-proportions profile runs in NicJK; the others pass file checks only |
 | Lossless package | done, tamper check tested |
-| Cloth, hair and fur physics | next |
+| Cloth, hair and fur physics | done; see PHYSICS.md for what is original and what is ours |
 
 ## Tests
 `unit`: 52 checks on synthetic data. `game`: 45 checks over the five characters, sampling 2,655 clips. Last run: all passed.
