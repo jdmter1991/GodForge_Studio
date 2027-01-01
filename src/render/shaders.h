@@ -113,7 +113,7 @@ inline const char* kResolveMain = R"(LitOut main(float4 pos:SV_POSITION,float2 u
 /// exposure, white balance and tone curve use the game's settings with formulas of our own.
 inline const char* kSceneHead = R"(
 struct SL{float3 color;uint type;float3 pos;float r2;float3 dir;float falloff;float outer;float rcp;int shadow;float cull;float cullFade;float filter;float bias;uint mapSize;};
-struct SM{float4 r[4];float4 tile;/* scale, offset in the shared picture */float4 k;/* filter radius, bias, depth to metres */};
+struct SM{float4 r[4];float4 tile;/* scale, offset in the shared picture */float4 k;/* filter radius, bias in metres, depth to metres */};
 struct GV{float4x4 inv;float4 ind;float4 atlas;float4 lo[3];float4 ra[3];float4 tint;};
 cbuffer Lv:register(b1){float4x4 casc[3];float4 split;float4 sunC;float4 sunD;float4 fogC;float4 fogL;float4 fogD;float4 fogP;float4 volA;float4 volP;float4 envT;float4 envR;float4 envSH[4];int4 cnt;GV gv[3];};
 StructuredBuffer<SL> Ls:register(t9);TextureCube Env:register(t10);Texture2D<float> Sh1:register(t11);Texture2D<float> Sh2:register(t12);Texture3D G3[15]:register(t13);Texture2D<float> Far:register(t28);StructuredBuffer<SM> Lsh:register(t29);Texture2D<float> LampD:register(t30);SamplerState ls:register(s1);
@@ -134,7 +134,8 @@ static const float2 kDisc[8]={float2(.495261,-.550706),float2(-.131719,.924530),
 float2 lampShadow(int i,float3 w,float2 px,bool through_){SM m=Lsh[i];float4 p=w.x*m.r[0]+w.y*m.r[1]+w.z*m.r[2]+m.r[3];if(p.w<=0||any(abs(p.xy)>p.w))return float2(1,0);
  float2 u=(p.xy/p.w)*float2(.5,-.5)+.5,c,o,lo=m.tile.zw+.5/4096,hi=m.tile.zw+m.tile.xy-.5/4096;u=u*m.tile.xy+m.tile.zw;sincos(6.283185*frac(52.9829189*frac(dot(px+5.588238*misc.w,float2(.06711056,.00583715)))),o.y,o.x);
  if(through_){float d=0;for(int j=-1;j<2;j+=2){float z=LampD.SampleLevel(ls,clamp(u+o*j*2*m.k.x,lo,hi),0);d+=max(p.w-m.k.w/(z+m.k.z),0);}return float2(1,d*.5);}
- float z=saturate(p.z/p.w-m.k.y),s=0;for(int j=0;j<8;j++)s+=LampD.SampleCmpLevelZero(sc,clamp(u+(kDisc[j].x*o+kDisc[j].y*float2(-o.y,o.x))*m.k.x,lo,hi),z);return float2(s*.125,0);}
+ float z=saturate(m.k.w/max(p.w-m.k.y,.001)-m.k.z),s=0;for(int j=0;j<8;j++)s+=LampD.SampleCmpLevelZero(sc,clamp(u+(kDisc[j].x*o+kDisc[j].y*float2(-o.y,o.x))*m.k.x,lo,hi),z);return float2(s*.125,0);}
+int lampFace(SL l,float3 v){if(l.type!=1)return l.shadow;float3 a=abs(v);/* v: towards the lamp */return l.shadow+(a.x>=a.y&&a.x>=a.z?(v.x<0?0:1):a.y>=a.z?(v.y<0?2:3):(v.z<0?4:5));}
 // Light of the sky through the part of it a probe sees: the product of both, as the game forms it.
 float3 skyAround(float4 o,float3 n,float2 k){float4 s[3];for(int i=0;i<3;i++)s[i]=float4(envSH[0][i],envSH[1][i],envSH[2][i]*envR.x-envSH[3][i]*envR.y,envSH[3][i]*envR.x+envSH[2][i]*envR.y);
  float3 c;float4 b=float4(k.x,n.yzx*k.y);for(int j=0;j<3;j++)c[j]=.282095*(b.x*dot(o,s[j])+dot(b.yzw,o.x*s[j].yzw+o.yzw*s[j].x));return max(c,0)*envT.rgb;}
@@ -149,7 +150,7 @@ LitOut main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0){int3 p=int3(pos.xy,0);fl
  if(sunC.w>0){float s=dot(N,sunD.xyz)>-.4?sunShadow(w,N):0;light(q3,sunD.xyz,sunC.rgb,S,0,s,scatters(sm)?sunThrough(w):0);}
  float3 fill=1;for(int i=0;i<cnt.x;i++){SL l=Ls[i];float3 v=l.pos-w;float d2=dot(v,v);if(l.type==3){fill*=lerp(l.color,1,saturate(sqrt(d2)*l.falloff));continue;}
   float win=saturate(1-d2*d2*l.falloff);if(win<=0)continue;v*=rsqrt(max(d2,1e-8));float t=1;if(l.type==0){t=saturate((saturate(dot(l.dir,v))-l.outer)*l.rcp);t*=t*(3-2*t);if(t<=0)continue;}
-  float solid=6.283185*(1-1/sqrt(l.r2/max(d2-l.r2,.001)+1));float2 sh=l.shadow>=0?lampShadow(l.shadow,w,pos.xy,scatters(sm)):float2(1,0);light(q3,v,l.color*(solid*win*win*t),S,acos(saturate(1-solid*.159155))/PI,sh.x,sh.y);}
+  float solid=6.283185*(1-1/sqrt(l.r2/max(d2-l.r2,.001)+1));float2 sh=l.shadow>=0?lampShadow(lampFace(l,v),w,pos.xy,scatters(sm)):float2(1,0);light(q3,v,l.color*(solid*win*win*t),S,acos(saturate(1-solid*.159155))/PI,sh.x,sh.y);}
  float4 c0,c1,c2,c3;float3 irr,rad,Nd=N;float2 fl2=around(Nd,Vv,r);float3 skyR=envEval(R,1)*envT.rgb;
  if(Far.Load(p)!=d&&probes(w,(fl&1)?0:N,c0,c1,c2,c3)){float4 b=float4(fl2.x,Nd.yzx*fl2.y),q2=basis(R,1);irr=max(b.x*c0.rgb+b.y*c1.rgb+b.z*c2.rgb+b.w*c3.rgb,0)+skyAround(float4(c0.a,c1.a,c2.a,c3.a),Nd,fl2);rad=max(q2.x*c0.rgb+q2.y*c1.rgb+q2.z*c2.rgb+q2.w*c3.rgb,0)+skyR*saturate(dot(q2,float4(c0.a,c1.a,c2.a,c3.a)));}
  else{float2 o=envR.z*lerp(1,float2(N.y,R.y)*.5+.5,envR.w);irr=skyAround(float4(3.544908,0,0,0),Nd,fl2)*o.x;rad=skyR*o.y;}
@@ -195,7 +196,7 @@ float added(Texture3D<float> t,float3 w){float3 p=(w-grid.xyz)/32;p=abs(p)<.25?p
  float a=lerp(lerp(lerp(pg(t,i),pg(t,i+int3(1,0,0)),p.x),lerp(pg(t,i+int3(0,1,0)),pg(t,i+int3(1,1,0)),p.x),p.y),lerp(lerp(pg(t,i+int3(0,0,1)),pg(t,i+int3(1,0,1)),p.x),lerp(pg(t,i+int3(0,1,1)),pg(t,i+1),p.x),p.y),p.z);return saturate(a-1)*2048;}
 float one(Texture2D<float> t,float4x4 m,float3 w,out bool inside){float4 p=mul(float4(w,1),m);inside=all(abs(p.xy)<.97)&&p.z>0&&p.z<1;return t.SampleCmpLevelZero(sc,p.xy*float2(.5,-.5)+.5,p.z-.0004);}
 float sunAt(float3 w){if(!mode.y)return 1;bool q;float s=one(Sh,casc[0],w,q);if(q)return s;s=one(Sh1,casc[1],w,q);if(q)return s;s=one(Sh2,casc[2],w,q);return q?s:1;}
-float lampAt(int i,float3 w){SM m=Lsh[i];float4 p=w.x*m.r[0]+w.y*m.r[1]+w.z*m.r[2]+m.r[3];if(p.w<=0||any(abs(p.xy)>p.w))return 1;float2 u=clamp(((p.xy/p.w)*float2(.5,-.5)+.5)*m.tile.xy+m.tile.zw,m.tile.zw+.5/4096,m.tile.zw+m.tile.xy-.5/4096);return LampD.SampleCmpLevelZero(sc,u,saturate(p.z/p.w-m.k.y));}
+float lampAt(int i,float3 w){SM m=Lsh[i];float4 p=w.x*m.r[0]+w.y*m.r[1]+w.z*m.r[2]+m.r[3];if(p.w<=0||any(abs(p.xy)>p.w))return 1;float2 u=clamp(((p.xy/p.w)*float2(.5,-.5)+.5)*m.tile.xy+m.tile.zw,m.tile.zw+.5/4096,m.tile.zw+m.tile.xy-.5/4096);return LampD.SampleCmpLevelZero(sc,u,saturate(m.k.w/max(p.w-m.k.y,.001)-m.k.z));}
 [numthreads(8,8,1)]void fog(uint3 id:SV_DispatchThreadID){if(any(id.xy>=uint2(240,135)))return;float2 n=(id.xy+jit.xy)/kN.xy*float2(2,-2)+float2(-1,1);float3 v=float3(n*ray.xy,-1);float vl=length(v);float3 wd=mul(v,(float3x3)invV);
  uint near_[32];uint cnt_=0;[loop]for(int a=0;a<cnt.x&&cnt_<32;a++){SL l=Ls[a];if(l.type==3||l.falloff<=0)continue;float3 q=l.pos-eye.xyz;float t=max(dot(q,wd)/(vl*vl),0),rg=pow(l.falloff,-.25);q-=wd*t;if(dot(q,q)<rg*rg)near_[cnt_++]=a;}
  float3 sum=0,sky=envSH[0].rgb*.282095*envT.rgb;float depth=0,z0=0;
@@ -204,7 +205,7 @@ float lampAt(int i,float3 w){SM m=Lsh[i];float4 p=w.x*m.r[0]+w.y*m.r[1]+w.z*m.r[
   float4 c0,c1,c2,c3;float3 L=sky*envR.z;if(probes(w,0,c0,c1,c2,c3))L=max(c0.rgb,0)*.282095+sky*saturate(c0.a*.282095);float3 D=0;const float3 lum=float3(.299,.587,.114);
   if(sunC.w>0){float3 c=sunC.rgb*(sunAt(w)*.0795775);L+=c;D+=sunD.xyz*dot(c,lum);}
   [loop]for(uint j=0;j<cnt_;j++){SL l=Ls[near_[j]];float3 q=l.pos-w;float d2=dot(q,q),win=saturate(1-d2*d2*l.falloff);if(win<=0)continue;q*=rsqrt(max(d2,1e-8));float t=1;if(l.type==0){t=saturate((saturate(dot(l.dir,q))-l.outer)*l.rcp);t*=t*(3-2*t);if(t<=0)continue;}
-   float3 c=l.color*(6.283185*(1-1/sqrt(l.r2/max(d2-l.r2,.001)+1))*win*win*t*.0795775);if(l.shadow>=0)c*=lampAt(l.shadow,w);L+=c;D+=q*dot(c,lum);}
+   float3 c=l.color*(6.283185*(1-1/sqrt(l.r2/max(d2-l.r2,.001)+1))*win*win*t*.0795775);if(l.shadow>=0)c*=lampAt(lampFace(l,q),w);L+=c;D+=q*dot(c,lum);}
   float dz=z1-z0,od=(s+ab)*dz;sum+=exp2(-depth)*L*volA.rgb*(s/max(s+ab,1e-6)*(1-exp2(-od)));depth+=od;z0=z1;
   Fog[uint3(id.xy,k)]=float4(min(sum,60000),min(depth,1000));Lit3[uint3(id.xy,k)]=float4(min(L,60000),1);Dir3[uint3(id.xy,k)]=float4(D/max(dot(L,lum),1e-6),1);}}
 )";

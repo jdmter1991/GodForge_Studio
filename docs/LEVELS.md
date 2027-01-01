@@ -30,7 +30,7 @@ With the placement matrix every vertex lies inside the stored bounding sphere. T
 **Shared materials.** A material that is only named in a level is defined in another archive. GodForge finds it through its index; build the index once for complete colors.
 
 ## Inferred
-- Draw flags, from object names: 0x80 main view, 0x100 shadow, 0x08 reflection. 0x200 (cut-out), 0x02 (vista) and 0x400 (bounced light) are guesses.
+- Draw flags, from object names: 0x80 main view, 0x100 shadow, 0x08 reflection. The first two are applied: of some 26,000 draws in `for200_house`, 5,457 are only for the picture and 1,132 only for shadows. 0x200 (cut-out), 0x02 (vista) and 0x400 (bounced light) are guesses.
 - Models placed exactly at the origin hold world-space vertices and are versions for different points of the story.
 - If both the placement and the joint are more than 60 m from the origin, the joint is ignored. This fits the falling debris it was made for; the file does not say so.
 - For up to nine attach IDs per level more than one owner fits.
@@ -88,7 +88,7 @@ Inferred:
 
 **Vignette**: v = saturate((x Scale y (1-x)(1-y)) ^ Falloff (1 - Brightness) + Brightness), blended from VignetteColor (black by default), after white balance.
 
-**Lamp shadows** (`forwardplusshadowsresolve_cs`): up to 16 lamps at a time, one depth map each; size, filter radius in texels and bias come from the lamp's record (+0x5A, +0x64, +0x60). Eight comparisons on a fixed disc turned per pixel; scattering surfaces read the thickness instead. Here: the 16 nearest spot lamps, maps of at most 1024. Shadows of point lamps are not drawn, and the distance at which the game drops a shadow (+0x5C) is not applied.
+**Lamp shadows** (`forwardplusshadowsresolve_cs`): up to 16 lamps at a time, one depth map each; size, filter radius in texels and bias come from the lamp's record (+0x5A, +0x64, +0x60). Eight comparisons on a fixed disc turned per pixel; scattering surfaces read the thickness instead. Here: 16 places of 1024 for the nearest lamps. A spot lamp takes one; a point lamp takes two and looks along the six axes with maps of at most 512. The layout for point lamps is our own, and reading the bias as metres is a guess: as an offset in map depth, the campfire's 0.2 in `foot100_base` erased most of its shadows. The distance at which the game drops a shadow (+0x5C) is not applied.
 
 **Lamp fading**: nothing beyond CullingDistance (+0x28) from the camera. Inferred: the fade ends there and is CullingFadeDistance (+0x2C) long; no lamp stores a fade longer than its distance.
 
