@@ -2,7 +2,7 @@
 // A character with its equipment and weapons: gear selection, weapon attachment to the animated weapon joints, clip playback.
 #include "render/renderer.h"
 #include "resources/animation.h"
-#include "resources/gear.h"
+#include "resources/items.h"
 #include "physics/cloth.h"
 namespace gf {
 struct WeaponDef { std::string id, label, wad, model; std::vector<std::string> joints; bool shown = true; };

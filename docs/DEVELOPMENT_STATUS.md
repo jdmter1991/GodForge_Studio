@@ -3,7 +3,7 @@
 |---|---|
 | Kratos, Atreus, Thor, Zeus, young Kratos in the viewport | done |
 | Hair, beard and fur colors | done: compared with their textures for all five characters, Mimir, 23 chest pieces and 10 tunics |
-| Armor and weapon rank selection | done |
+| Armor and shields by in-game name and look, weapon rank selection | done |
 | Animations with synchronized weapons | done; hand poses chosen by our own rule |
 | Move data | moves, follow-ups, events, timing done; damage and hit windows blocked |
 | Effects | graph and textures done; parameters blocked |

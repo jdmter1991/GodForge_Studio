@@ -15,6 +15,7 @@ Material decodeMaterial(const Wad& w, size_t i) {
     if (cs) m.constants = d.sub(co, cs).copy();
     for (auto k : w.children(i)) { auto& c = w.entries()[k]; if (!memcmp(c.guid.data(), "TXET\0ERU", 8)) m.textureNames.push_back(c.name); else if (c.name.rfind("MAT_", 0) == 0) m.subMaterials.push_back(c.name);
         else if (c.name.find("_vs_") != c.name.npos || c.name.find("_ps_") != c.name.npos || c.name.find("_cs_") != c.name.npos) m.shaders.push_back({c.name, c.guid, w.findGuid(c.guid, ResType::Shader), w.name()}); }
+    uint32_t vo = d.at<uint32_t>(0xD8), vn = d.at<uint32_t>(0xDC); for (uint32_t k = 0; k < vn; ++k) { size_t o = vo + 16ull * k; uint16_t sub = d.at<uint16_t>(o + 8); MaterialVariant v; v.name = d.at<uint64_t>(o); for (int c = 0; c < 6; ++c) if (char x = char(d.at<uint8_t>(o + 10 + c))) v.tag += x; else break; if (sub < m.subMaterials.size()) v.material = m.subMaterials[sub]; m.variants.push_back(std::move(v)); }
     return m;
 }
 View shaderBytecode(View r) { for (size_t o = 0; o + 28 <= r.n && o <= 64; o += 4) if (!memcmp(r.p + o, "DXBC", 4)) return r.sub(o, r.at<uint32_t>(o + 24)); throw ParseError("no DXBC container"); }

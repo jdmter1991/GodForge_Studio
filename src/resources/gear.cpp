@@ -2,10 +2,11 @@
 #include <algorithm>
 #include <regex>
 namespace gf {
-int GearSlot::find(std::string_view v) const { for (size_t i = 0; i < options.size(); ++i) if (options[i].id == v) return int(i); return -1; }
+int GearSlot::find(std::string_view v) const { for (size_t i = 0; i < options.size(); ++i) if (options[i].id == v) return int(i); for (size_t i = 0; i < options.size(); ++i) if (!options[i].item.empty() && (options[i].label == v || options[i].item == v)) return int(i); return -1; }
 GearSlot* Gear::slot(std::string_view v) { for (auto& s : slots) if (s.id == v) return &s; return nullptr; }
-bool Gear::select(std::string_view s, std::string_view o) { auto* p = slot(s); if (!p) return false; if (o == "none") { if (!p->optional) return false; p->selected = -1; return true; } int i = p->find(o); if (i < 0) return false; p->selected = i; return true; }
+bool Gear::select(std::string_view s, std::string_view o) { auto* p = slot(s); if (!p) { auto* a = s == "chains" ? slot("arms") : nullptr; return a && !a->options.empty() && !a->options[0].item.empty() && (o == "none" || a->find(o) >= 0); /* older projects: the arm piece brings its chains */ }  if (o == "none") { if (!p->optional) return false; p->selected = -1; return true; } int i = p->find(o); if (i < 0) return false; p->selected = i; return true; }
 std::set<int> Gear::visible() const { std::set<int> v = base; for (auto& s : slots) if (s.selected >= 0) for (int g : s.options[size_t(s.selected)].groups) v.insert(g); return v; }
+std::vector<uint32_t> Gear::materials() const { auto v = rest; for (auto& s : slots) if (s.selected >= 0) for (auto& [part, mat] : s.options[size_t(s.selected)].looks) if (part < v.size()) v[part] = mat; return v; }
 std::string partLabel(const Model& m, const SubMesh& p) { return p.bone < m.skeleton.bones.size() ? m.skeleton.bones[p.bone].name : std::string(); }
 namespace {
 std::string pretty(std::string s) { for (auto& c : s) if (c == '_') c = ' '; bool up = true; std::string o; for (size_t i = 0; i < s.size(); ++i) { char c = s[i]; if (i && std::isdigit((unsigned char)c) && std::isalpha((unsigned char)s[i - 1])) o += ' '; o += up ? char(std::toupper((unsigned char)c)) : c; up = c == ' '; } return o; }

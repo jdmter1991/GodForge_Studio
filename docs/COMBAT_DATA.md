@@ -13,4 +13,4 @@ Kratos's file has 2,962 moves, 341 linked to a known animation. All 73,762 event
 | 0x1D, class 5D7D99A616A5798F | attack setup | candidate: 60% of attacks, 4% of others |
 | 0x1D, class BB40116D50729C53 | attack window | candidate: 31% of attacks, 1% of others |
 
-**Blocker:** the hash used for type names is unidentified, so damage, stun and hit-window fields are not claimed. `export-combat` keeps the raw objects.
+**Blocker:** the hash of type names is the one in RESOURCE_FORMATS.md, but the names themselves are not in the files, so damage, stun and hit-window fields are not claimed. `export-combat` keeps the raw objects.

@@ -14,7 +14,7 @@
 #include <sstream>
 #include <algorithm>
 #include "resources/animation.h"
-#include "resources/gear.h"
+#include "resources/items.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -27,8 +27,8 @@ struct Args { std::string cmd; std::vector<std::string> pos; std::multimap<std::
     const std::string& at(size_t i, const char* what) const { if (i >= pos.size()) throw std::runtime_error(std::string("missing argument: ") + what); return pos[i]; } };
 Game openGame(const Args& a) { fs::path r = path8(a.get("game")); if (r.empty()) { auto d = Game::detect(); if (d.empty()) throw std::runtime_error("God of War was not found; pass --game <folder>"); r = d[0]; } return Game(r); }
 void applyGear(Gear& g, const Args& a) { for (auto [i, e] = a.opt.equal_range("gear"); i != e; ++i) { auto k = i->second.find(':'); if (k == std::string::npos || !g.select(i->second.substr(0, k), i->second.substr(k + 1))) throw std::runtime_error("unknown gear choice '" + i->second + "' (use: godforge gear <wad> <model>)"); } }
-int gear(const Args& a) { Game g = openGame(a); auto& w = a.at(0, "wad"); Model m = loadModel(g, w, a.at(1, "model")); auto wad = g.wad(w); Gear gr = buildGear(m, wad.get()); applyGear(gr, a);
-    for (auto& s : gr.slots) { printf("%s (%s)%s\n", s.id.c_str(), s.label.c_str(), s.optional ? "" : " required"); for (size_t i = 0; i < s.options.size(); ++i) { printf("  %c %-14s %-18s groups", int(i) == s.selected ? '*' : ' ', s.options[i].id.c_str(), s.options[i].label.c_str()); for (int x : s.options[i].groups) printf(" %d", x); puts(""); } }
+int gear(const Args& a) { Game g = openGame(a); auto& w = a.at(0, "wad"); Model m = loadModel(g, w, a.at(1, "model")); auto wad = g.wad(w); Gear gr = buildGear(m, wad.get()); addEquipment(g, *wad, m, gr); applyGear(gr, a);
+    for (auto& s : gr.slots) { printf("%s (%s)%s\n", s.id.c_str(), s.label.c_str(), s.optional ? "" : " required"); for (size_t i = 0; i < s.options.size(); ++i) { printf("  %c %-22s %-38s groups", int(i) == s.selected ? '*' : ' ', s.options[i].id.c_str(), s.options[i].label.c_str()); for (int x : s.options[i].groups) printf(" %d", x); puts(""); } }
     printf("always shown:"); for (int x : gr.base) printf(" %d", x); printf("\neffect passes:"); for (int x : gr.overlays) printf(" %d", x); puts("\nhidden extras:"); for (auto& [i, n] : gr.loose) printf("  %d %s\n", i, n.c_str()); return 0; }
 int skeleton(const Args& a) { Game g = openGame(a); Model m = loadModel(g, a.at(0, "wad"), a.at(1, "model")); auto& b = m.skeleton.bones; for (size_t i = 0; i < b.size(); ++i) printf("%4zu %4d %-34s %8.4f %8.4f %8.4f\n", i, b[i].parent, b[i].name.c_str(), b[i].world.m[3][0], b[i].world.m[3][1], b[i].world.m[3][2]); return 0; }
 int parts(const Args& a) { Game g = openGame(a); Model m = loadModel(g, a.at(0, "wad"), a.at(1, "model")); for (auto& p : m.mesh.parts) if (!p.lod || a.has("lods")) printf("g%d.%d lod%d %-34s v%-6zu %s\n", p.group, p.part, p.lod, partLabel(m, p).c_str(), p.pos.size(), p.material < m.def.materials.size() ? m.def.materials[p.material].c_str() : "?"); return 0; }

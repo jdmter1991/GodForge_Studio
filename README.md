@@ -6,7 +6,7 @@ A native Windows x64 tool for looking at, studying and converting assets from th
 **Status: early version (0.1).** Much works, some things do not: see [what is verified](docs/DEVELOPMENT_STATUS.md) and [known limitations](docs/KNOWN_LIMITATIONS.md).
 
 ## What it does
-- **Characters** with their original layered materials, hair, beards and fur. Armor pieces and weapons are chosen separately, weapons by rank.
+- **Characters** with their original layered materials, hair, beards and fur. Armor pieces and shields are listed under their in-game names and chosen separately, weapons by rank.
 - **Animations** with root motion, synchronized weapons, hand poses, cloth and hair motion.
 - **Levels** with their own lamps, sun, haze and seasons.
 - **Your own textures** in place of any material's color, normal or roughness map.
