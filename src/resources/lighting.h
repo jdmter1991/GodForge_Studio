@@ -4,7 +4,7 @@
 namespace gf {
 enum class LightType : uint32_t { Spot, Point, Sun, Fill };
 /// One light resource. Field names are the game's own, read from its reflection table.
-struct LightDef { std::string name, projector; LightType type = LightType::Spot; uint32_t bake = 0, category = 0, layer = 0; float ev = 0 /* log2 of the radiance; -10 is off */; V3 color{1, 1, 1}; float angularSize = 0, size = 0, cullDistance = 0, cullFade = 0, rangeOverride = -1, cone = 0, penumbra = 0, dropoff = 0, sourceStart = 0; bool fogOnly = false, particlesOnly = false, mirror = false, castsShadow = false; M44 local; };
+struct LightDef { std::string name, projector; LightType type = LightType::Spot; uint32_t bake = 0, category = 0, layer = 0; float ev = 0 /* log2 of the radiance; -10 is off */; V3 color{1, 1, 1}; float angularSize = 0, size = 0, cullDistance = 0, cullFade = 0, rangeOverride = -1, cone = 0, penumbra = 0, dropoff = 0, sourceStart = 0, shadowReach = 0, shadowBias = 0, shadowFilter = 0; uint32_t shadowSize = 0; bool fogOnly = false, particlesOnly = false, mirror = false, castsShadow = false; M44 local; };
 LightDef decodeLight(View, std::string name);
 /// What a settings record controls (the class number in the file).
 enum class ZoneKind : uint32_t { SkyLight = 0x28, Shadows = 0x29, Occlusion = 0x2A, Exposure = 0x2B, ColorCorrection = 0x2C, Vignette = 0x2D, Bloom = 0x30, Fog = 0x31, VolumeFog = 0x32, Scattering = 0x33, LightCategories = 0x38 };

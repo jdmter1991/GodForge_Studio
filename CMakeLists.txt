@@ -25,8 +25,10 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/tests/tests.cpp)
   add_executable(godforge_tests tests/tests.cpp)
   target_link_libraries(godforge_tests PRIVATE godforge_core)
   add_test(NAME unit COMMAND godforge_tests unit)
-  add_test(NAME game COMMAND godforge_tests game)
-  set_tests_properties(game PROPERTIES SKIP_RETURN_CODE 77)
+  foreach(part kratos atreus thor others level)
+    add_test(NAME game_${part} COMMAND godforge_tests game ${part})
+  endforeach()
+  set_tests_properties(game_kratos game_atreus game_thor game_others game_level PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # Optional local research program, never part of a release.

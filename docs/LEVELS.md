@@ -63,7 +63,17 @@ Inferred:
 
 **Against the game.** House area in winter, colors before the tone curve, red and blue relative to green: sunlit snow 1.00/0.91, shaded snow 0.99/1.04, haze 1.25/1.35 in the game; GodForge gives the same within about 5%.
 
-Not drawn: particles, lamp shadows, local reflection probes, mist in front of transparent surfaces, water waves, footprints. Neighboring areas are not loaded, so the edge of a level looks cut off.
+**Bloom** (shaders `posteffectscombined_halfres`, `bloom_cs`; constants filled at 0x1404135D0): the exposed picture is reduced to a quarter, each group of four weighted by 1/(1 + brightest). Brightness l = .299 R + .587 G + .114 B passes a ramp ((l - Start) / (Full - Start)) ^ ContributionFalloff and is limited to MaxLuminance with MaxFalloff. A 25-tap blur of NarrowBloomSigma pixels runs at that size, a 37-tap blur of WideBloomSigma at half of it; they are added with FinalScale x their own scale, after exposure and before white balance. The radii are pixels of the game's render size; GodForge uses those of a 1080-line picture for every size.
+
+**Vignette**: v = saturate((x Scale y (1-x)(1-y)) ^ Falloff (1 - Brightness) + Brightness), blended from VignetteColor (black by default), after white balance.
+
+**Lamp shadows** (`forwardplusshadowsresolve_cs`): up to 16 lamps at a time, one depth map each; size, filter radius in texels and bias come from the lamp's record (+0x5A, +0x64, +0x60). Eight comparisons on a fixed disc turned per pixel; scattering surfaces read the thickness instead. Here: the 16 nearest spot lamps, maps of at most 1024. Shadows of point lamps are not drawn, and the distance at which the game drops a shadow (+0x5C) is not applied.
+
+**Lamp fading**: nothing beyond CullingDistance (+0x28) from the camera. Inferred: the fade ends there and is CullingFadeDistance (+0x2C) long; no lamp stores a fade longer than its distance.
+
+**Against the game, characters**: Kratos standing in the winter light (`render-level --stand kratos`): beard to cheek brightness .24 to .28 depending on the spot, .24 in a picture from the running game; red to blue of the beard .83 against .81.
+
+Not drawn: particles, local reflection probes, mist in front of transparent surfaces, water waves, footprints. Neighboring areas are not loaded, so the edge of a level looks cut off.
 
 ## Not decoded
 Instance flags at +0x64, object kind 4, some mesh-decal outputs.

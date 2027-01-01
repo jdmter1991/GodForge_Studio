@@ -112,10 +112,11 @@ inline const char* kResolveMain = R"(LitOut main(float4 pos:SV_POSITION,float2 u
 /// Level lighting: the game's lights, zones and probe volumes. Falloff, cone, haze and probe lookup follow the original forward shaders (docs/LEVELS.md);
 /// exposure, white balance and tone curve use the game's settings with formulas of our own.
 inline const char* kSceneHead = R"(
-struct SL{float3 color;uint type;float3 pos;float r2;float3 dir;float falloff;float outer;float rcp;float fadeStart;float fadeRcp;};
+struct SL{float3 color;uint type;float3 pos;float r2;float3 dir;float falloff;float outer;float rcp;int shadow;float cull;float cullFade;float filter;float bias;uint mapSize;};
+struct SM{float4 r[4];float4 tile;/* scale, offset in the shared picture */float4 k;/* filter radius, bias, depth to metres */};
 struct GV{float4x4 inv;float4 ind;float4 atlas;float4 lo[3];float4 ra[3];float4 tint;};
 cbuffer Lv:register(b1){float4x4 casc[3];float4 split;float4 sunC;float4 sunD;float4 fogC;float4 fogL;float4 fogD;float4 fogP;float4 volA;float4 volP;float4 envT;float4 envR;float4 envSH[4];int4 cnt;GV gv[3];};
-StructuredBuffer<SL> Ls:register(t9);TextureCube Env:register(t10);Texture2D<float> Sh1:register(t11);Texture2D<float> Sh2:register(t12);Texture3D G3[15]:register(t13);Texture2D<float> Far:register(t28);SamplerState ls:register(s1);
+StructuredBuffer<SL> Ls:register(t9);TextureCube Env:register(t10);Texture2D<float> Sh1:register(t11);Texture2D<float> Sh2:register(t12);Texture3D G3[15]:register(t13);Texture2D<float> Far:register(t28);StructuredBuffer<SM> Lsh:register(t29);Texture2D<float> LampD:register(t30);SamplerState ls:register(s1);
 float3 envDir(float3 d){return float3(d.x*envR.x-d.z*envR.y,d.y,d.x*envR.y+d.z*envR.x);}
 float4 basis(float3 n,float blur){return float4(.282095,n.y*.488603*blur,n.z*.488603*blur,n.x*.488603*blur);}
 float3 envEval(float3 n,float blur){float4 b=basis(envDir(n),blur);return max(b.x*envSH[0].rgb+b.y*envSH[1].rgb+b.z*envSH[2].rgb+b.w*envSH[3].rgb,0);}
@@ -127,6 +128,13 @@ bool probes(float3 w,float3 n,out float4 c0,out float4 c1,out float4 c2,out floa
 float pcf(Texture2D<float> t,float4x4 m,float3 w,float bias,out bool inside){float4 p=mul(float4(w,1),m);inside=all(abs(p.xy)<.97)&&p.z>0&&p.z<1;float2 u=p.xy*float2(.5,-.5)+.5;float s=0;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)s+=t.SampleCmpLevelZero(sc,u+float2(x,y)*1.2/2048,p.z-bias);return s/9;}
 float sunShadow(float3 w,float3 n){if(!mode.y)return 1;bool in_;float s=pcf(Sh,casc[0],w+n*.03,.0004,in_);if(in_)return s;s=pcf(Sh1,casc[1],w+n*.1,.0004,in_);if(in_)return s;s=pcf(Sh2,casc[2],w+n*.3,.0004,in_);return in_?s:1;}
 float sunThrough(float3 w){if(!mode.y)return 0;if(all(abs(mul(float4(w,1),casc[0]).xy)<.97))return thick(Sh,casc[0],w);if(all(abs(mul(float4(w,1),casc[1]).xy)<.97))return thick(Sh1,casc[1],w);return all(abs(mul(float4(w,1),casc[2]).xy)<.97)?thick(Sh2,casc[2],w):0;}
+// Shadow of a lamp (forwardplusshadowsresolve_cs): eight comparisons on a disc turned differently in every pixel. y: metres of material in front
+// of the point, for surfaces that let light through; there the game reads plain depth on both sides of the point.
+static const float2 kDisc[8]={float2(.495261,-.550706),float2(-.131719,.924530),float2(.862155,.389093),float2(-.714494,-.182296),float2(.191591,-.006435),float2(-.168339,-.432008),float2(-.343997,.382709),float2(-.029449,-.956976)};
+float2 lampShadow(int i,float3 w,float2 px,bool through_){SM m=Lsh[i];float4 p=w.x*m.r[0]+w.y*m.r[1]+w.z*m.r[2]+m.r[3];if(p.w<=0||any(abs(p.xy)>p.w))return float2(1,0);
+ float2 u=(p.xy/p.w)*float2(.5,-.5)+.5,c,o,lo=m.tile.zw+.5/4096,hi=m.tile.zw+m.tile.xy-.5/4096;u=u*m.tile.xy+m.tile.zw;sincos(6.283185*frac(52.9829189*frac(dot(px+5.588238*misc.w,float2(.06711056,.00583715)))),o.y,o.x);
+ if(through_){float d=0;for(int j=-1;j<2;j+=2){float z=LampD.SampleLevel(ls,clamp(u+o*j*2*m.k.x,lo,hi),0);d+=max(p.w-m.k.w/(z+m.k.z),0);}return float2(1,d*.5);}
+ float z=saturate(p.z/p.w-m.k.y),s=0;for(int j=0;j<8;j++)s+=LampD.SampleCmpLevelZero(sc,clamp(u+(kDisc[j].x*o+kDisc[j].y*float2(-o.y,o.x))*m.k.x,lo,hi),z);return float2(s*.125,0);}
 // Light of the sky through the part of it a probe sees: the product of both, as the game forms it.
 float3 skyAround(float4 o,float3 n,float2 k){float4 s[3];for(int i=0;i<3;i++)s[i]=float4(envSH[0][i],envSH[1][i],envSH[2][i]*envR.x-envSH[3][i]*envR.y,envSH[3][i]*envR.x+envSH[2][i]*envR.y);
  float3 c;float4 b=float4(k.x,n.yzx*k.y);for(int j=0;j<3;j++)c[j]=.282095*(b.x*dot(o,s[j])+dot(b.yzw,o.x*s[j].yzw+o.yzw*s[j].x));return max(c,0)*envT.rgb;}
@@ -140,7 +148,7 @@ LitOut main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0){int3 p=int3(pos.xy,0);fl
  if(sunC.w>0){float s=dot(N,sunD.xyz)>-.4?sunShadow(w,N):0;light(q3,sunD.xyz,sunC.rgb,S,0,s,scatters(sm)?sunThrough(w):0);}
  float3 fill=1;for(int i=0;i<cnt.x;i++){SL l=Ls[i];float3 v=l.pos-w;float d2=dot(v,v);if(l.type==3){fill*=lerp(l.color,1,saturate(sqrt(d2)*l.falloff));continue;}
   float win=saturate(1-d2*d2*l.falloff);if(win<=0)continue;v*=rsqrt(max(d2,1e-8));float t=1;if(l.type==0){t=saturate((saturate(dot(l.dir,v))-l.outer)*l.rcp);t*=t*(3-2*t);if(t<=0)continue;}
-  float solid=6.283185*(1-1/sqrt(l.r2/max(d2-l.r2,.001)+1));light(q3,v,l.color*(solid*win*win*t),S,acos(saturate(1-solid*.159155))/PI,1,0);}
+  float solid=6.283185*(1-1/sqrt(l.r2/max(d2-l.r2,.001)+1));float2 sh=l.shadow>=0?lampShadow(l.shadow,w,pos.xy,scatters(sm)):float2(1,0);light(q3,v,l.color*(solid*win*win*t),S,acos(saturate(1-solid*.159155))/PI,sh.x,sh.y);}
  float4 c0,c1,c2,c3;float3 irr,rad,Nd=N;float2 fl2=around(Nd,Vv,r);float3 skyR=envEval(R,1)*envT.rgb;
  if(Far.Load(p)!=d&&probes(w,(fl&1)?0:N,c0,c1,c2,c3)){float4 b=float4(fl2.x,Nd.yzx*fl2.y),q2=basis(R,1);irr=max(b.x*c0.rgb+b.y*c1.rgb+b.z*c2.rgb+b.w*c3.rgb,0)+skyAround(float4(c0.a,c1.a,c2.a,c3.a),Nd,fl2);rad=max(q2.x*c0.rgb+q2.y*c1.rgb+q2.z*c2.rgb+q2.w*c3.rgb,0)+skyR*saturate(dot(q2,float4(c0.a,c1.a,c2.a,c3.a)));}
  else{float2 o=envR.z*lerp(1,float2(N.y,R.y)*.5+.5,envR.w);irr=skyAround(float4(3.544908,0,0,0),Nd,fl2)*o.x;rad=skyR*o.y;}
@@ -168,15 +176,31 @@ float4 main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{float d=D0.Loa
  return float4(add,T);}
 )";
 inline const char* kLumaPs = R"(Texture2D H:register(t0);SamplerState s:register(s1);float main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{return log2(max(dot(H.SampleLevel(s,uv,0).rgb,float3(.2126,.7152,.0722)),1e-4));})";
-inline const char* kGradePs = R"(Texture2D H:register(t0);Texture2D<float> Lm:register(t1);Texture3D Lut:register(t2);SamplerState s:register(s1);
-cbuffer C:register(b0){float4 ex;/* fixed EV, range, bias, extra */float4 tone;/* contrast, shoulder, crosstalk, has LUT */float4 wb[3];};
+// The game's bloom (posteffectscombined_halfres, bloom_cs and 0x1404135D0, which fills their constants). Bright places are picked from
+// the exposed picture at a quarter of its size, each group of four weighted by 1/(1+brightest) so that single sparks do not flicker; a narrow
+// blur runs at that size, a wide one at half of it. The blur radii are in pixels of a 1920x1080 picture.
+inline const char* kBloomPs = R"(Texture2D H:register(t0);Texture2D<float> Lm:register(t1);Texture2D W:register(t2);SamplerState s:register(s1);
+cbuffer C:register(b0){float4 ex;float4 lum;/* start, full, falloff, most */float4 sc;/* most falloff, scale, step */float4 px;/* one pixel, stage */};
+float peak(float3 c){return max(c.r,max(c.g,c.b));}
+float3 bright(float3 c){float l=dot(c,float3(.299,.587,.114)),r=1/max(lum.y-lum.x,1e-7),ramp=pow(saturate(l*r-lum.x*r),lum.z);float k=lum.y-1/max(sc.x,1e-9);float most=saturate(sc.x-1/max(l-k,1e-9))*max(lum.w-lum.y,0)+lum.y;return c*saturate(most/max(l,1e-9))*ramp;}
+float3 blur(float2 uv,float2 d,int n,float sigma){float3 a=0;float t=0;for(int i=-n;i<=n;++i){float w=exp(-i*i/(2*sigma*sigma));a+=H.SampleLevel(s,uv+d*i,0).rgb*w;t+=w;}return a/t;}
+float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{float3 c=0;
+ if(px.z==0){float want=-2.473931-Lm.SampleLevel(s,float2(.5,.5),16)+ex.z,ev=clamp(want,ex.x-ex.y*.5,ex.x+ex.y*.5);
+  for(int q=0;q<4;++q){float2 o=uv+(float2(q&1,q>>1)-.5)*px.xy*.5;float3 a=0;for(int k=0;k<4;++k)a+=H.SampleLevel(s,o+(float2(k&1,k>>1)-.5)*px.xy*.25,0).rgb*.25;a=bright(max(a,0)*exp2(ev+ex.w));c+=a/(1+peak(a))*.25;}
+  return float4(clamp(c/max(1-peak(c),1e-4),0,20),1);}
+ if(px.z==1)return float4(H.SampleLevel(s,uv,0).rgb,1);
+ c=blur(uv,px.xy*sc.zw,px.z>3?18:12,lum.x)*lum.y;if(px.z==3)c+=W.SampleLevel(s,uv,0).rgb;return float4(c,1);}
+)";
+inline const char* kGradePs = R"(Texture2D H:register(t0);Texture2D<float> Lm:register(t1);Texture3D Lut:register(t2);Texture2D Bl:register(t3);SamplerState s:register(s1);
+cbuffer C:register(b0){float4 ex;/* fixed EV, range, bias, extra */float4 tone;/* contrast, shoulder, crosstalk, has LUT */float4 wb[3];float4 vc;/* vignette color, brightness */float4 vf;/* falloff, scale */};
 float3 toS(float3 c){return c<.0031308?c*12.92:1.055*pow(max(c,1e-6),1/2.4)-.055;}
-// The order and the formulas are the game's (posteffectscombined_fullres and the code that fills its constants): exposure, white balance,
+// The order and the formulas are the game's (posteffectscombined_fullres and the code that fills its constants): exposure, bloom, white balance, vignette,
 // color table addressed in ARRI LogC, then the power curve of T. Lottes (GDC 2016) with middle grey .18 and white 16; values up to middle grey stay as they are.
 float3 toLog(float3 x){return x>.010591?.247190*log10(5.555556*x+.052272)+.385537:5.367655*x+.092809;}
 float3 toLin(float3 y){return y>.149658?(pow(10,(y-.385537)/.247190)-.052272)*.18:(y-.092809)*.186301;}
 float3 curve(float3 x){float a=tone.x,s=tone.y,hi=16,mid=.18;float ma=pow(mid,a),ms=pow(mid,s),ha=pow(hi,a),hs=pow(hi,s);float c=(hs*ma-ha*ms*mid)/((hs-ms)*mid),b=(ma-mid*c)/(ms*mid);float3 y=min(max(x,1e-9),hi);return x>mid?pow(y,a)/(pow(y,s)*b+c):x;}
-float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{float3 c=H.Load(int3(p.xy,0)).rgb;float want=-2.473931-Lm.SampleLevel(s,float2(.5,.5),16)+ex.z,ev=clamp(want,ex.x-ex.y*.5,ex.x+ex.y*.5);c*=exp2(ev+ex.w);c=max(float3(dot(wb[0].xyz,c),dot(wb[1].xyz,c),dot(wb[2].xyz,c)),0);
+float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{float3 c=H.Load(int3(p.xy,0)).rgb;float want=-2.473931-Lm.SampleLevel(s,float2(.5,.5),16)+ex.z,ev=clamp(want,ex.x-ex.y*.5,ex.x+ex.y*.5);c*=exp2(ev+ex.w);c+=Bl.SampleLevel(s,uv,0).rgb;c=max(float3(dot(wb[0].xyz,c),dot(wb[1].xyz,c),dot(wb[2].xyz,c)),0);
+ float vg=saturate(pow(max(uv.x*vf.y*uv.y*(1-uv.x)*(1-uv.y),1e-9),vf.x)*(1-vc.w)+vc.w);c*=lerp(vc.rgb,1,vg);
  if(tone.w>0)c=max(toLin(Lut.SampleLevel(s,toLog(c)*31./32+.5/32,0).rgb),0);
  float pk=max(max(c.r,max(c.g,c.b)),1e-6);float3 each=curve(c),whole=c/pk*curve(pk).x;return float4(toS(saturate(lerp(whole,each,tone.z))),1);}
 )";
