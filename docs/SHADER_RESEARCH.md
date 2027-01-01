@@ -9,7 +9,7 @@ Decoded G-buffer:
 | 3 | glow or scatter; the strand direction for hair |
 | 4 | motion |
 
-What one light adds follows the game's own deferred light shader (below). The studio's three lamps, its surroundings and the skin scatter tint are GodForge's own. Exposure 0.62 makes a surface facing the lights show close to its texture color.
+What one light adds follows the game's own deferred light shader (below). The studio's three lamps and its surroundings are GodForge's own. Exposure 0.62 makes a surface facing the lights show close to its texture color.
 
 Average color of the hair pixels in the default three-quarter view, lit against texture (sRGB):
 
@@ -30,7 +30,13 @@ Read from `forwardplusdeferred_ps` and `forwardplusdeferredcompute_cs`.
 - Specular is limited by the smaller of shadow and specular occlusion. Lamps are widened by their half angle / pi.
 - Cut-outs are dithered with a pattern that changes per frame, pixel and triangle; the game averages over time, GodForge over samples.
 
-**Estimated:** width shift 0.12 and share 0.35 of the second hair lobe. The program sets them at run time and they were not found.
+- Second lobe (set by the program at 0x1404D3090): hair gloss + 0.2, share 0.15; skin (flag value 4) gloss - 0.2 and + 0.4 above that, share 0.2.
+- Specular occlusion: x = saturate((N.V + ao)^gloss - 1 + ao), then x + (1 - N.V)^3 (1 - x).
+- Models 1-4 let light through: `forwardplusshadowsresolve_cs` stores the depth between light and point in metres (d / 4, square root). Shadow = 1 - 50 d; absorbed light = exp2((d + 0.01)(log2 color - 1.5)), spread by Henyey-Greenstein (0.5 skin, 0.3 thin and volume, 0.9 glossy volume), weighted by the largest channel of target 3.
+- Light from all around (`reflection_cs`): an even and a directed part scaled by roughness and view angle, the normal bent towards the eye, the mirror direction bent towards the normal by roughness cubed.
+- Skin blur (`ssss_cs`, built at 0x140531DF0): light before albedo, two crossed passes, eight places, six-Gaussian skin profile. Strength 1.142, 1, 0.877; falloff 0.934, 0.481, 0.453; reach 800 pixels / tan(half view angle) x width^3; depth weight 18; longest step 1/32 of the picture.
+
+**Inferred:** the reach keeps its proportion to a 1080-line picture. The blur of the probe light (diffuse and specular) is taken as 1; the program's value was not found.
 
 ## Ambient shadows
 `ssao_ao_cs` is ground-truth ambient occlusion (Jimenez et al. 2016). Without it skin behind a beard gets full light and the beard looks see-through.

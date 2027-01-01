@@ -1,9 +1,38 @@
 # GodForge Studio
-A native Windows x64 research and conversion tool for the PC version of **God of War (2018)**. It reads your own installed copy, shows characters with the game's original material shaders, plays the original animations with synchronized weapons, and exports to Blender, glTF and Jedi Academy (vanilla, OpenJK, NicJK).
+A native Windows x64 tool for looking at, studying and converting assets from the PC version of **God of War (2018)**. It reads your own installed copy, draws characters and levels with the game's original material shaders, plays the original animations with synchronized weapons, and exports to Blender, glTF and Jedi Academy.
 
-It contains no game data. You need a legally obtained installation. The game folder is only ever read. Do not redistribute exported assets.
+> **No game data is included.** You need a legally obtained installation. The game folder is only ever read, never changed. Do not redistribute exported assets. This is an unofficial fan project, not affiliated with or endorsed by Sony Interactive Entertainment, Santa Monica Studio, Lucasfilm or Raven Software.
 
-## Build
+**Status: early version (0.1).** Much works, some things do not: see [what is verified](docs/DEVELOPMENT_STATUS.md) and [known limitations](docs/KNOWN_LIMITATIONS.md).
+
+## What it does
+- **Characters** with their original layered materials, hair, beards and fur. Armor pieces and weapons are chosen separately, weapons by rank.
+- **Animations** with root motion, synchronized weapons, hand poses, cloth and hair motion.
+- **Levels** with their own lamps, sun, haze and seasons.
+- **Your own textures** in place of any material's color, normal or roughness map.
+- **Exports:** GLB, `.blend` and FBX through Blender, Jedi Academy player models (OpenJK, NicJK), combat move data as JSON, and lossless packages for study.
+- **Asset browser** with a searchable index, and a command line for everything.
+
+## Download and start
+1. Download `GodForgeStudio-<version>-win64.zip` from [Releases](https://github.com/jdmter1991/GodForge_Studio/releases) and unpack it. Keep the files together.
+2. Start `GodForgeStudio.exe`.
+
+Needs 64-bit Windows 10 or 11, a Direct3D 11 graphics card, the PC version of God of War (build GoW-4757534 is the only one tested) and the [Microsoft Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe). `.blend` and FBX export need Blender 4.0 or newer. The program is not signed, so Windows may show a warning.
+
+## Command line
+Run `godforge` without arguments for every command. Examples:
+
+    godforge render kratos --out kratos.png
+    godforge export-blender kratos --anim attBladesLight01 --out kratos.blend
+    godforge export-ja kratos --profile own --out kratos_ja
+    godforge export-package kratos --out kratos_package
+    godforge validate kratos_package
+    godforge render-level for200_house --out house.png
+    godforge export-level for200_house --radius 25 --out house.glb
+
+Presets: `kratos`, `atreus`, `thor`, `zeus`, `youngkratos`. Any other model is addressed as `<wad> <model>`.
+
+## Build it yourself
 Visual Studio 2022 with the Windows 10/11 SDK, and CMake 3.24 or newer:
 
     cmake -B build -A x64
@@ -12,17 +41,8 @@ Visual Studio 2022 with the Windows 10/11 SDK, and CMake 3.24 or newer:
 
 `build/Release/GodForgeStudio.exe` is the app and `godforge.exe` the command line. Keep the `blender` folder next to the executables when you copy them. The `game` test is skipped when the game is not installed.
 
-## Command line
-Run `godforge` without arguments for every command. Examples:
+## Documentation
+[Architecture](docs/PROJECT_ARCHITECTURE.md) · [Archives](docs/ARCHIVE_FORMATS.md) · [Resources](docs/RESOURCE_FORMATS.md) · [Skeletons](docs/SKELETON_FORMAT.md) · [Animations](docs/ANIMATION_FORMATS.md) · [Textures](docs/TEXTURE_FORMATS.md) · [Shaders and light](docs/SHADER_RESEARCH.md) · [Levels](docs/LEVELS.md) · [Physics](docs/PHYSICS.md) · [Combat data](docs/COMBAT_DATA.md) · [Blender](docs/BLENDER_EXPORT.md) · [Jedi Academy](docs/JA_EXPORT.md)
 
-    godforge render kratos --out kratos.png
-    godforge export-blender kratos --anim attBladesLight01 --out kratos.blend
-    godforge export-ja kratos --profile own --out kratos.pk3
-    godforge export-package kratos --out kratos_package
-    godforge validate kratos_package
-    godforge render-level for200_house --out house.png
-    godforge export-level for200_house --radius 25 --out house.glb
-
-Presets: `kratos`, `atreus`, `thor`, `zeus`, `youngkratos`. Any other model is addressed as `<wad> <model>`.
-
-Read [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) for what is verified and [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) for what is not. No license has been chosen for GodForge's own code yet; third-party licenses are in [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).
+## License
+No license has been chosen for GodForge's own code yet, so all rights stay with the author. Third-party licenses are in [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).

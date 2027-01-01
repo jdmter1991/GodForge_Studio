@@ -41,6 +41,9 @@ float2 envBrdf(float r,float nv){float4 c0=float4(-1,-.0275,-.572,.022),c1=float
 float3 aces(float3 x){return saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14));} float3 toS(float3 c){return c<.0031308?c*12.92:1.055*pow(max(c,1e-6),1/2.4)-.055;}
 float3 hash3(uint n){n=(n<<13)^n;uint3 k=uint3(n,n*16807,n*48271);k=(k*(k*k*15731+789221)+1376312589)&0x7fffffff;return float3(k)/2147483648.0*.75+.25;}
 float shadow(float3 w,float nl){if(!mode.y)return 1;float4 p=mul(float4(w,1),shadowVP);float2 u=p.xy*float2(.5,-.5)+.5;float s=0;for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++)s+=Sh.SampleCmpLevelZero(sc,u+float2(x,y)*1.25/2048,p.z-.0012-.002*(1-nl));return s/25;}
+// Metres between the surface nearest to the light and the point.
+float thick(Texture2D<float> t,float4x4 m,float3 w){float4 p=mul(float4(w,1),m);int2 c=int2((p.xy*float2(.5,-.5)+.5)*2048);float s=0;for(int i=0;i<9;i++)s+=max(p.z-t.Load(int3(clamp(c+int2(i%3-1,i/3-1),0,2047),0)),0);return s/9/length(float3(m[0].z,m[1].z,m[2].z));}
+float through(float3 w){return mode.y?thick(Sh,shadowVP,w):0;}
 // Screen-space ambient shadowing after the game's own pass (ssao_ao_cs, ground-truth AO) with the settings its program starts with: radius .33 m, kept
 // between 15% and 50% of the picture's height, four steps per direction. The game spreads directions over frames and pixels and blurs; here they are averaged.
 float3 posAt(float2 u,float d){float4 h=mul(float4(u*float2(2,-2)+float2(-1,1),d,1),invVP);return h.xyz/h.w;}
@@ -54,34 +57,56 @@ float ssao(int3 p,float2 uv,float d,float3 N,float3 V){uint W,H;D0.GetDimensions
 float3 bounce(float v,float3 a){return saturate(max(v,((v*(2.0404*a-.3324)-4.7951*a+.6417)*v+2.7552*a+.6903)*v));}
 // What one light adds, after the game's own deferred light shader (forwardplusdeferred_ps, see docs/SHADER_RESEARCH.md): a light edge softened by how much
 // the normal map was filtered, Burley's diffuse in its normalised form, GGX with an optional direction (q below 1 stretches it along T), a second lobe for
-// hair (model 6) and the cloth lobe for fuzzy surfaces. The skin scatter tint is ours. wide: half angle of the light / pi.
-struct Surf{float3 N,V,T,alb,f0;float f90,gloss,fuzz,edge,q,sss,occ;int sm;};
-static const float2 kHairLobe=float2(.12,.35);// smoothness added for the second lobe and its share: estimated, the game's values were not found
+// skin and hair, and the cloth lobe for fuzzy surfaces. wide: half angle of the light / pi.
+struct Lit{float3 df,sp;};/* light on the surface before its color, and everything else */
+// What the light pass hands on: .col everything but that light, .irr the light with the distance (negative: not skin), .alb the color with the width of the skin blur.
+struct LitOut{float4 col:SV_Target0;float4 irr:SV_Target1;float4 alb:SV_Target2;};
+float viewZ(float2 uv,float d){return 1/mul(float4(uv*float2(2,-2)+float2(-1,1),d,1),invVP).w;}
+LitOut litOut(Lit l,float3 more,float3 alb,int sm,float4 e,float z){LitOut o;float w=sm==3||sm==5||sm==6||misc.y<=0?0:saturate(e.w);o.col=float4(l.sp+more,1);o.irr=float4(l.df,w>.0039?z:-z);o.alb=float4(alb,w*w*w);return o;}
+LitOut plain(float4 c){LitOut o;o.col=c;o.irr=0;o.alb=0;return o;}
+struct Surf{float3 N,V,T,alb,f0;float f90,gloss,fuzz,edge,q,occ;int sm;bool two;float4 e;};
+// Second highlights: smoothness offset and share, from the game's program (0x1404D3090).
+static const float2 kSkinLobe=float2(.4,.2),kHairLobe=float2(.2,.15);
+bool scatters(int sm){return sm>=1&&sm<=4;}
+// How open a surface is to light mirrored towards the eye, from its occlusion.
+float openSpec(float nv,float ao,float gloss){float x=saturate(pow(max(nv+ao,1e-5),gloss)-1+ao),k=1-nv;return x+k*k*k*(1-x);}
 float ggx(float a,float q,float nh,float th,float bh,float nl,float nv){float a2=max(a*a,1e-6);float v=.5/(nl*sqrt(nv*nv*(1-a2)+a2)+nv*sqrt(nl*nl*(1-a2)+a2));float x=q<1?bh*bh/max(q*a2,.001)+nh*nh+th*th*q/a2:0;float y=nh*nh*(a2-1)+1;return v*(q<1?1/(a2*x*x):a2/(y*y));}
-float3 light(float3 L,float3 c,Surf s,float wide,float sh){float a=max((1-s.gloss)*(1-s.gloss),.001),aw=min(a+wide,1),nl0=dot(s.N,L);
+// depth: metres of material between the light and the point (forwardplusshadowsresolve_cs); only scattering surfaces use it, in place of sh.
+void light(inout Lit o_,float3 L,float3 c,Surf s,float wide,float sh,float depth){bool sc=scatters(s.sm);if(sc)sh=saturate(1-50*depth);
+ float g1=s.two?saturate(s.gloss-kSkinLobe.x*.5):s.gloss,a=max((1-g1)*(1-g1),.001),aw=min(a+wide,1),nl0=dot(s.N,L);
  float e=max(min(sqrt(saturate(1-(aw-a)*(aw-a))),s.edge),.95),t=sqrt(1-e),k=nl0*.373837,m=.66874*t;float nl=e*(t>0&&abs(k)<=m?(k+m)*(k+m)/t:saturate(nl0));
- float nv=abs(dot(s.N,s.V))+.001;float3 sp=0;float nd=min(nl,1);float3 df=nd;
- if(nl>0){float3 H=normalize(L+s.V);float nh=dot(s.N,H),vh=saturate(dot(s.V,H)),r=1-s.gloss,g=r*.5+2*vh*vh*r-1;df=nd*(1+g*pow(1-nd,5))*(1+g*pow(saturate(1-nv),5))*(1-.337748*r);
+ float nv=abs(dot(s.N,s.V))+.001;float3 sp=0;float nd=min(nl,1);float3 df=nd;float3 H=normalize(L+s.V);
+ if(nl>0){float nh=dot(s.N,H),vh=saturate(dot(s.V,H)),r=1-g1,g=r*.5+2*vh*vh*r-1;df=nd*(1+g*pow(1-nd,5))*(1+g*pow(saturate(1-nv),5))*(1-.337748*r);
   float3 B=normalize(cross(s.N,s.T)+1e-6);float th=dot(s.T,H),bh=dot(B,H);float3 F=s.f0+(s.f90-s.f0)*pow(1-vh,5);float v=ggx(aw,s.q,nh,th,bh,nl,nv);
-  if(s.fuzz>0){float sn=max(1-nh*nh,1e-4),gg=saturate(saturate(s.gloss-wide)+1e-4);v=lerp(v,(4*exp(-nh*nh/sn/gg)/(sn*sn)+.25)/(4*(nl+nv-nl*nv)*(2*saturate(s.gloss-wide)+.124748)),s.fuzz);}
-  sp=F*v;if(s.sm==6){float g2=saturate(s.gloss+kHairLobe.x),a2=max((1-g2)*(1-g2),.001);sp=lerp(sp,F.y*ggx(min(a2+wide,1),s.q,nh,th,bh,nl,nv),kHairLobe.y);}}
- df*=sh;if(s.sm==1&&misc.y>0){float3 w=float3(.42,.16,.09)*saturate(s.sss*1.6+.25);df=saturate((nl0+w)/((1+w)*(1+w)))*lerp(float3(1,1,1)*sh,pow(max(sh,.001),float3(.55,.85,1)),.8);}
- return c/PI*(s.alb*df+sp*nd*min(sh,s.occ));}
+  if(s.fuzz>0){float sn=max(1-nh*nh,1e-4),gg=saturate(saturate(g1-wide)+1e-4);v=lerp(v,(4*exp(-nh*nh/sn/gg)/(sn*sn)+.25)/(4*(nl+nv-nl*nv)*(2*saturate(g1-wide)+.124748)),s.fuzz);}
+  sp=F*v;if(s.two||s.sm==6){float2 l2=s.two?kSkinLobe:kHairLobe;float g2=saturate(g1+l2.x),a2=max((1-g2)*(1-g2),.001);sp=lerp(sp,F.y*ggx(min(a2+wide*PI,1),s.q,nh,th,bh,nl,nv),l2.y);}}
+ df*=sh;sp*=nd;
+ // Light passing through skin, leaves and the like: absorbed by color over the depth, leaving mostly straight on (Henyey-Greenstein).
+ if(sc&&misc.y>0){float w=max(s.e.r,max(s.e.g,s.e.b)),g=s.sm==1?.5:s.sm==4?.9:.3,bend=s.sm==3?.05:s.sm==4?.333:0;float3 o=normalize(2*bend*(s.V-s.N*dot(s.N,s.V))-s.V);
+  float ph=(1-g*g)*.25*pow(max(1+g*g-2*g*dot(o,L),1e-4),-1.5);float3 tr=saturate(exp2((min(depth,4)+.01)*(log2(max(s.e.rgb,1e-5))-1.5))-.07)*1.075269;df=lerp(df,tr*ph,w);}
+ // The painted glint of eyes: a direction stored with the surface.
+ if(!sc&&s.sm!=5&&s.sm!=6&&s.e.w<0&&nl0>=.1){float3 v=float3(8*s.e.x-4,8*s.e.y-4,4-8*s.e.z);float l=length(v);if(l>1e-4)sp+=l*PI*pow(saturate(dot(v/l,H)),128);}
+ o_.df+=c/PI*df;o_.sp+=c/PI*sp*min(sh,s.occ);}
+// Light from all around (reflection_cs). flat.x scales the even part of the light and flat.y the part with a direction, by roughness and angle; n bends towards the eye.
+float2 around(inout float3 n,float3 v,float r){float x=1-saturate(dot(n,v));n=normalize(lerp(n,v,max(x*.3775+.1372*r-.2988,0)));x=max(x,.5637);float e=(.6502-1.0803*r)*x+.3067*r+.0913+x*x*(1.0632*r-.5993);return float2(e,e*1.1564);}
+float3 mirrorDir(float3 n,float3 v,float r){return normalize(lerp(reflect(-v,n),n,r*max(r*r,.001)));}
+// The cloth lobe's share in mirrored surroundings.
+float fuzzAround(float fuzz,float nv,float gloss){if(fuzz<=0)return 1;float sn=max(1-nv*nv,1e-4);return lerp(1,(4*exp(-nv*nv/sn/saturate(gloss+1e-4))/(sn*sn)+.25)/(2*gloss+.124748),fuzz);}
 )";
 /// Unpacks the G-buffer into alb, N, r, ao, metal, f0, T, sm, sss, emi for pixel p of depth d.
 inline const char* kReadSurface = R"( float4 a=A0.Load(p),b=A1.Load(p+int3(1,0,0)),n4=N0.Load(p),g=G0.Load(p),e=E0.Load(p);bool k=((uint(p.x)^uint(p.y))&1)!=0;
  // Dithered surfaces can differ between the two passes: take the missing chroma from whichever candidate lies closest in depth.
  float d1=D1.Load(p+int3(1,0,0)),oc=d1<1?b.y:.498039,bd=d1<1?abs(d1-d):1e9;const int2 nb[4]={int2(1,0),int2(-1,0),int2(0,1),int2(0,-1)};if(bd>2e-5)for(int ni=0;ni<4;ni++){int3 q2=p+int3(nb[ni],0);float dd=D0.Load(q2);if(dd<1&&abs(dd-d)<bd){bd=abs(dd-d);oc=A0.Load(q2).y;}}
  float Co=(k?a.y:oc)-.498039,Cg=(k?oc:a.y)-.498039,Y=a.x; float3 q=float3(Y+Co-Cg,Y+Cg,Y-Co-Cg);float3 alb=saturate(q);alb*=alb;
- float3 N=normalize(n4.xyz*2-1);float r=saturate(1-g.z);float ao=g.x;float metal=saturate(a.z);uint fl=uint(round(g.w*255));int sm=fl>>5;bool em=(fl&2)!=0;float f=.16*saturate(a.w)*saturate(a.w);float f90=saturate(50*f);float3 f0=lerp(f.xxx,alb*f90,metal);if(sm==6){float3 h=alb*(1-metal);f0*=h/max(max(h.r,max(h.g,h.b)),1e-5);}if(sm==7)f0*=e.rgb;float3 T=normalize(e.xyz*2-1+1e-5);float sss=sm==1?e.x:0;float3 emi=em?e.rgb*misc.x:0;
+ float3 N=normalize(n4.xyz*2-1);float r=saturate(1-g.z);float ao=g.x;float metal=saturate(a.z);uint fl=uint(round(g.w*255));int sm=fl>>5;bool em=(fl&2)!=0;float f=.16*saturate(a.w)*saturate(a.w);float f90=saturate(50*f);float3 f0=lerp(f.xxx,alb*f90,metal);if(sm==6){float3 h=alb*(1-metal);f0*=h/max(max(h.r,max(h.g,h.b)),1e-5);}if(sm==7)f0*=e.rgb;float3 T=normalize(e.xyz*2-1+1e-5);float sss=scatters(sm)?max(e.r,max(e.g,e.b)):0;float3 emi=em?e.rgb*misc.x:0;
 )";
-inline const char* kResolveMain = R"(float4 main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{int3 p=int3(pos.xy,0);float d=D0.Load(p);if(d>=1){float v=saturate(1-length(uv-.5)*.75);return float4(toS(bg.rgb*lerp(.55,1.15,v)),bg.a);}
-@SURFACE@ if(mode.x==1)return float4(toS(alb),1);if(mode.x==2)return float4(N*.5+.5,1);if(mode.x==3)return float4(r.xxx,1);if(mode.x==4)return float4(toS(f0),1);if(mode.x==5)return float4(metal.xxx,1);if(mode.x==6)return float4(ao.xxx,1);if(mode.x==7)return float4(toS(aces(emi)),1);if(mode.x==8)return float4(sss.xxx,1);if(mode.x==9)return float4(hash3(sm*7+3),1);
- if(mode.x>=10)return float4(e.rgb*(saturate(dot(N,normalize(eye.xyz)))*.6+.4),1);
- float4 h=mul(float4(uv*float2(2,-2)+float2(-1,1),d,1),invVP);float3 w=h.xyz/h.w;float3 Vv=normalize(eye.xyz-w);if(eye.w>0)Vv=normalize(rimDir.w>0?float3(0,0,1):Vv);if(mode.z)ao=min(ao,ssao(p,uv,d,N,Vv));float sh=shadow(w,saturate(dot(N,keyDir.xyz)));float3 dalb=alb*(1-metal);float nv=saturate(dot(N,Vv)),so=saturate(pow(nv+ao,exp2(-16*r-1))-1+ao);
- Surf S={N,Vv,T,dalb,f0,f90,1-r,g.y,.95+.05*saturate(n4.w),sm==5||sm==6?1-.99*saturate(e.w):1,sss,so,sm};
- float3 c=0;c+=light(keyDir.xyz,float3(1,.96,.9)*inten.x*PI*.55,S,0,sh);c+=light(fillDir.xyz,float3(.75,.85,1)*inten.y*PI*.55,S,0,1);c+=light(rimDir.xyz,float3(.9,.95,1)*inten.z*PI*.55,S,0,1);
- float3 R=reflect(-Vv,N);float2 br=envBrdf(r,nv);float3 irr=env(N,1)*.62;c+=inten.w*(dalb*irr*bounce(ao,dalb)+env(R,r)*(f0*br.x+br.y*f90)*so);c+=emi;return float4(toS(aces(c*misc.z)),1);}
+inline const char* kResolveMain = R"(LitOut main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0){int3 p=int3(pos.xy,0);float d=D0.Load(p);if(d>=1){float v=saturate(1-length(uv-.5)*.75);return plain(float4(toS(bg.rgb*lerp(.55,1.15,v)),bg.a));}
+@SURFACE@ if(mode.x==1)return plain(float4(toS(alb),1));if(mode.x==2)return plain(float4(N*.5+.5,1));if(mode.x==3)return plain(float4(r.xxx,1));if(mode.x==4)return plain(float4(toS(f0),1));if(mode.x==5)return plain(float4(metal.xxx,1));if(mode.x==6)return plain(float4(ao.xxx,1));if(mode.x==7)return plain(float4(toS(aces(emi)),1));if(mode.x==8)return plain(float4(sss.xxx,1));if(mode.x==9)return plain(float4(hash3(sm*7+3),1));
+ if(mode.x>=10)return plain(float4(e.rgb*(saturate(dot(N,normalize(eye.xyz)))*.6+.4),1));
+ float4 h=mul(float4(uv*float2(2,-2)+float2(-1,1),d,1),invVP);float3 w=h.xyz/h.w;float3 Vv=normalize(eye.xyz-w);if(eye.w>0)Vv=normalize(rimDir.w>0?float3(0,0,1):Vv);float ao0=ao;if(mode.z)ao=min(ao,ssao(p,uv,d,N,Vv));float sh=shadow(w,saturate(dot(N,keyDir.xyz)));float3 dalb=alb*(1-metal);float nv=saturate(dot(N,Vv)),so=openSpec(nv,ao0,1-r),sa=openSpec(nv,ao,1-r);
+ Surf S={N,Vv,T,dalb,f0,f90,1-r,g.y,.95+.05*saturate(n4.w),sm==5||sm==6?1-.99*saturate(e.w):1,so,sm,(fl&4)!=0,e};
+ Lit l=(Lit)0;light(l,keyDir.xyz,float3(1,.96,.9)*inten.x*PI*.55,S,0,sh,scatters(sm)?through(w):0);light(l,fillDir.xyz,float3(.75,.85,1)*inten.y*PI*.55,S,0,1,0);light(l,rimDir.xyz,float3(.9,.95,1)*inten.z*PI*.55,S,0,1,0);
+ float3 R=mirrorDir(N,Vv,r),Nd=N;float2 br=envBrdf(r,nv),fl2=around(Nd,Vv,r);float3 irr=env(Nd,1)*.62*fl2.x/.282095;l.df+=inten.w*irr*bounce(ao,dalb);l.sp+=inten.w*env(R,r)*(f0*br.x+br.y*f90)*fuzzAround(g.y,nv,1-r)*sa;return litOut(l,emi,dalb,sm,e,viewZ(uv,d));}
 )";
 
 /// Level lighting: the game's lights, zones and probe volumes. Falloff, cone, haze and probe lookup follow the original forward shaders (docs/LEVELS.md);
@@ -101,22 +126,36 @@ float3 envEval(float3 n,float blur){float4 b=basis(envDir(n),blur);return max(b.
 bool probes(float3 w,float3 n,out float4 c0,out float4 c1,out float4 c2,out float4 c3){if(cnt.y>0)GIV(0) if(cnt.y>1)GIV(1) if(cnt.y>2)GIV(2) c0=c1=c2=c3=0;return false;}
 float pcf(Texture2D<float> t,float4x4 m,float3 w,float bias,out bool inside){float4 p=mul(float4(w,1),m);inside=all(abs(p.xy)<.97)&&p.z>0&&p.z<1;float2 u=p.xy*float2(.5,-.5)+.5;float s=0;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)s+=t.SampleCmpLevelZero(sc,u+float2(x,y)*1.2/2048,p.z-bias);return s/9;}
 float sunShadow(float3 w,float3 n){if(!mode.y)return 1;bool in_;float s=pcf(Sh,casc[0],w+n*.03,.0004,in_);if(in_)return s;s=pcf(Sh1,casc[1],w+n*.1,.0004,in_);if(in_)return s;s=pcf(Sh2,casc[2],w+n*.3,.0004,in_);return in_?s:1;}
+float sunThrough(float3 w){if(!mode.y)return 0;if(all(abs(mul(float4(w,1),casc[0]).xy)<.97))return thick(Sh,casc[0],w);if(all(abs(mul(float4(w,1),casc[1]).xy)<.97))return thick(Sh1,casc[1],w);return all(abs(mul(float4(w,1),casc[2]).xy)<.97)?thick(Sh2,casc[2],w):0;}
+// Light of the sky through the part of it a probe sees: the product of both, as the game forms it.
+float3 skyAround(float4 o,float3 n,float2 k){float4 s[3];for(int i=0;i<3;i++)s[i]=float4(envSH[0][i],envSH[1][i],envSH[2][i]*envR.x-envSH[3][i]*envR.y,envSH[3][i]*envR.x+envSH[2][i]*envR.y);
+ float3 c;float4 b=float4(k.x,n.yzx*k.y);for(int j=0;j<3;j++)c[j]=.282095*(b.x*dot(o,s[j])+dot(b.yzw,o.x*s[j].yzw+o.yzw*s[j].x));return max(c,0)*envT.rgb;}
 float3 worldAt(float2 uv,float d){float4 h=mul(float4(uv*float2(2,-2)+float2(-1,1),d,1),invVP);return h.xyz/h.w;}
 )";
 inline const char* kSceneMain = R"(
-float4 main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{int3 p=int3(pos.xy,0);float d=D0.Load(p);if(d>=1)return float4(cnt.w?envEval(normalize(worldAt(uv,.5)-eye.xyz),1)*envT.rgb:bg.rgb,1);
+LitOut main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0){int3 p=int3(pos.xy,0);float d=D0.Load(p);if(d>=1)return plain(float4(cnt.w?envEval(normalize(worldAt(uv,.5)-eye.xyz),1)*envT.rgb:bg.rgb,1));
 @SURFACE@
- float3 w=worldAt(uv,d),Vv=normalize(eye.xyz-w),dalb=alb*(1-metal),R=reflect(-Vv,N);float3 c=0;if(mode.z)ao=min(ao,ssao(p,uv,d,N,Vv));float nv=saturate(dot(N,Vv)),so=saturate(pow(nv+ao,exp2(-16*r-1))-1+ao);
- Surf S={N,Vv,T,dalb,f0,f90,1-r,g.y,.95+.05*saturate(n4.w),sm==5||sm==6?1-.99*saturate(e.w):1,sss,so,sm};
- if(sunC.w>0){float s=dot(N,sunD.xyz)>-.4?sunShadow(w,N):0;c+=light(sunD.xyz,sunC.rgb,S,0,s);}
+ float3 w=worldAt(uv,d),Vv=normalize(eye.xyz-w),dalb=alb*(1-metal),R=mirrorDir(N,Vv,r);Lit q3=(Lit)0;float ao0=ao;if(mode.z)ao=min(ao,ssao(p,uv,d,N,Vv));float nv=saturate(dot(N,Vv)),so=openSpec(nv,ao0,1-r),sa=openSpec(nv,ao,1-r);
+ Surf S={N,Vv,T,dalb,f0,f90,1-r,g.y,.95+.05*saturate(n4.w),sm==5||sm==6?1-.99*saturate(e.w):1,so,sm,(fl&4)!=0,e};
+ if(sunC.w>0){float s=dot(N,sunD.xyz)>-.4?sunShadow(w,N):0;light(q3,sunD.xyz,sunC.rgb,S,0,s,scatters(sm)?sunThrough(w):0);}
  float3 fill=1;for(int i=0;i<cnt.x;i++){SL l=Ls[i];float3 v=l.pos-w;float d2=dot(v,v);if(l.type==3){fill*=lerp(l.color,1,saturate(sqrt(d2)*l.falloff));continue;}
   float win=saturate(1-d2*d2*l.falloff);if(win<=0)continue;v*=rsqrt(max(d2,1e-8));float t=1;if(l.type==0){t=saturate((saturate(dot(l.dir,v))-l.outer)*l.rcp);t*=t*(3-2*t);if(t<=0)continue;}
-  float solid=6.283185*(1-1/sqrt(l.r2/max(d2-l.r2,.001)+1));c+=light(v,l.color*(solid*win*win*t),S,acos(saturate(1-solid*.159155))/PI,1);}
- float4 c0,c1,c2,c3;float3 irr,rad;float3 skyI=envEval(N,.6667)*envT.rgb,skyR=envEval(R,lerp(1,.6667,r))*envT.rgb;
- if(Far.Load(p)!=d&&probes(w,(fl&1)?0:N,c0,c1,c2,c3)){float4 b=basis(N,.6667),q2=basis(R,lerp(1,.6667,r));irr=max(b.x*c0.rgb+b.y*c1.rgb+b.z*c2.rgb+b.w*c3.rgb,0)+skyI*saturate(dot(b,float4(c0.a,c1.a,c2.a,c3.a)));rad=max(q2.x*c0.rgb+q2.y*c1.rgb+q2.z*c2.rgb+q2.w*c3.rgb,0)+skyR*saturate(dot(q2,float4(c0.a,c1.a,c2.a,c3.a)));}
- else{float2 o=envR.z*lerp(1,float2(N.y,R.y)*.5+.5,envR.w);irr=skyI*o.x;rad=skyR*o.y;}
+  float solid=6.283185*(1-1/sqrt(l.r2/max(d2-l.r2,.001)+1));light(q3,v,l.color*(solid*win*win*t),S,acos(saturate(1-solid*.159155))/PI,1,0);}
+ float4 c0,c1,c2,c3;float3 irr,rad,Nd=N;float2 fl2=around(Nd,Vv,r);float3 skyR=envEval(R,1)*envT.rgb;
+ if(Far.Load(p)!=d&&probes(w,(fl&1)?0:N,c0,c1,c2,c3)){float4 b=float4(fl2.x,Nd.yzx*fl2.y),q2=basis(R,1);irr=max(b.x*c0.rgb+b.y*c1.rgb+b.z*c2.rgb+b.w*c3.rgb,0)+skyAround(float4(c0.a,c1.a,c2.a,c3.a),Nd,fl2);rad=max(q2.x*c0.rgb+q2.y*c1.rgb+q2.z*c2.rgb+q2.w*c3.rgb,0)+skyR*saturate(dot(q2,float4(c0.a,c1.a,c2.a,c3.a)));}
+ else{float2 o=envR.z*lerp(1,float2(N.y,R.y)*.5+.5,envR.w);irr=skyAround(float4(3.544908,0,0,0),Nd,fl2)*o.x;rad=skyR*o.y;}
  float2 br=envBrdf(r,nv);float3 spec=cnt.w?Env.SampleLevel(ls,envDir(R),r*max(envT.w-3,0)).rgb/max(envEval(R,1),.02):1;
- c+=dalb*irr*bounce(ao,dalb)+min(spec,16)*rad*(f0*br.x+br.y*f90)*so;return float4(min(max((c+emi)*fill,0),60000),1);}
+ q3.df+=irr*bounce(ao,dalb);q3.sp+=min(spec,16)*rad*(f0*br.x+br.y*f90)*fuzzAround(g.y,nv,1-r)*sa;q3.df=min(max(q3.df*fill,0),60000);q3.sp=min(max(q3.sp*fill,0),60000);return litOut(q3,emi*fill,dalb,sm,e,viewZ(uv,d));}
+)";
+/// Light spreading under the skin (ssss_cs): blurs the light on the surface along one of two crossed directions that turn with the pixel.
+inline const char* kSkinPs = R"(Texture2D I:register(t0);Texture2D A:register(t1);SamplerState s:register(s1);cbuffer C:register(b0){float4 tap[8];/* share, place */float4 k;/* uv per unit, pass, strongest step */};
+float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{int3 q=int3(p.xy,0);float4 c=I.Load(q);float w=A.Load(q).w,z=abs(c.w);if(w<=0||z<=0)return c;float a=frac(((q.y&3)*4+(q.x&3))*1.6180340)*1.5707964;float2 d=k.z>0?float2(sin(a),cos(a)):float2(cos(a),-sin(a));
+ d*=k.xy*w*min(1/z,2);d=clamp(d,-k.w,k.w);float3 o=c.rgb*tap[0].rgb;for(int i=1;i<8;i++){float4 v=I.SampleLevel(s,uv+d*tap[i].w,0);o+=tap[i].rgb*lerp(v.rgb,c.rgb,saturate(abs(v.w/z-1)*18));}return float4(o,c.w);}
+)";
+/// Puts light, color and the rest together; the studio view also leaves for the screen here.
+inline const char* kJoinPs = R"(Texture2D K:register(t0);Texture2D I:register(t1);Texture2D A:register(t2);cbuffer C:register(b0){float4 k;};
+float3 aces(float3 x){return saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14));} float3 toS(float3 c){return c<.0031308?c*12.92:1.055*pow(max(c,1e-6),1/2.4)-.055;}
+float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{int3 q=int3(p.xy,0);float4 c=K.Load(q),i=I.Load(q);if(i.w==0)return c;c.rgb+=i.rgb*A.Load(q).rgb;if(k.y>0)c.rgb=toS(aces(c.rgb*k.x));return c;}
 )";
 /// Haze between the eye and the surface, over surfaces and sky alike: rgb added, alpha is what stays of the light behind.
 inline const char* kSceneFogPs = R"(
