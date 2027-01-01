@@ -44,7 +44,7 @@ Read from `forwardplusdeferred_ps` and `forwardplusdeferredcompute_cs`.
 - Settings in the program (0x140513535): radius 0.33 m, kept between 0.15 and 0.5 of the picture's height; 1 direction and 4 steps per frame, step = t^1.5; strength 1, exponent 1. Directions turn over six frames and four pixels.
 - `reflection_cs` takes the smaller of this value and the material's AO, then the paper's colored bounce (constants 2.0404, -0.3324, -4.7951, 0.6417, 2.7552, 0.6903).
 - Zone setting 0x2A overrides it: strength +0x48, radius +0x50, exponent +0x58. All seven found set the strength to 0, which switches the effect off there.
-- GodForge averages two directions per sample and does not blur. Capsule shadows and screen-space reflections are not done.
+- GodForge averages two directions per sample and does not blur. Capsule shadows are not done. Screen-space reflections: LEVELS.md.
 
 ## Final picture
 Exposure, bloom, white balance, vignette, color table addressed in ARRI LogC, tone curve, sRGB. Exposure = clamp(-average log2 luminance - 2.473931 + Bias, Exposure -/+ Range / 2). Tone curve y = x^a / (x^s b + c) with 0.18 and white 16 fixed. White balance: T. Helland's temperature formula and Bradford's matrix; both sets of constants are in the program. Bloom and vignette are not drawn.

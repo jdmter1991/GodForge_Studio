@@ -10,6 +10,9 @@
 #include "export/exscene.h"
 #include "resources/combat.h"
 #include "render/level_view.h"
+#include "render/ground.h"
+#include "resources/items.h"
+#include "resources/neighbors.h"
 #include "render/scene_light.h"
 #include "export/level_export.h"
 #include <cstdio>
@@ -117,6 +120,24 @@ static void effects() {
 static void lightRecords() { std::vector<uint8_t> d(0x40); for (size_t n = 0; n < d.size(); n += 5) { auto cut = d; cut.resize(n); THROWS(decodeLight(View(cut), "l")); }
     std::vector<uint8_t> z(0x120); auto put = [&](size_t at, auto v) { std::memcpy(&z[at], &v, sizeof v); }; put(0x50, 0x2Au); const size_t b = 0x64; put(b + 0x48, .5f); put(b + 0x50, .33f); put(b + 0x58, 2.f); z[b + 0x5C] = 1; /* not set */ auto s = decodeZoneSetting(View(z), "ao"); CHECK(s && s->kind == ZoneKind::Occlusion && s->get("SSAOStrength", 1) == .5f && s->get("SSAORadius", 1) == .33f && s->get("SSAOPowerExponent", 7) == 7);
     for (size_t n = 0; n < b + 0x5D; n += 3) { auto cut = z; cut.resize(n); THROWS(decodeZoneSetting(View(cut), "ao")); } auto bad = z; std::memset(&bad[b + 0x48], 0xFF, 4); THROWS(decodeZoneSetting(View(bad), "ao")); put(0x50, 0x999u); CHECK(!decodeZoneSetting(View(z), "other")); }
+static void reflectionRecord() { std::vector<uint8_t> z(0x100); auto put = [&](size_t at, auto v) { std::memcpy(&z[at], &v, sizeof v); }; const size_t b = 0x64; put(0x50, 0x34u); put(b + 0x48, 1.f); put(b + 0x50, .7f); put(b + 0x56, uint16_t(96)); put(b + 0x5C, .25f); put(b + 0x64, 3.f); z[b + 0x68] = 1; /* thickness not set */
+    auto s = decodeZoneSetting(View(z), "ssr"); CHECK(s && s->kind == ZoneKind::Reflections && s->get("EnableSSR", 0) == 1 && s->get("SSRMinimumGloss", 0) == .7f && s->get("RayDistance", 0) == 96 && s->get("ScreenBorder", 0) == .25f && s->get("ObjectThickness", .6f) == .6f); for (size_t n = 0; n < b + 0x69; n += 3) { auto cut = z; cut.resize(n); THROWS(decodeZoneSetting(View(cut), "ssr")); } }
+/// A made-up table of areas loaded together: one area with two archives, one loading zone.
+static void loadTable() {
+    std::vector<uint8_t> d(0x300); auto put = [&](size_t at, uint64_t v) { std::memcpy(&d[at], &v, 8); }; auto str = [&](size_t at, const char* t) { std::memcpy(&d[at], t, strlen(t) + 1); }; auto ptr = [&](size_t at, size_t to) { put(at, to - at); }; str(0x88, "DC_gbl_wadloadtable"); ptr(0xD0, 0x100); put(0xD8, 1); ptr(0xE0, 0x140); put(0xE8, 1);
+    put(0x100, nameHash("abc100_yard")); put(0x108, 5); ptr(0x110, 0x180); put(0x118, 3); put(0x140, nameHash("abc100_yard")); put(0x148, 6); put(0x150, 7); ptr(0x158, 0x1A0); put(0x160, 1); ptr(0x180, 0x200); ptr(0x188, 0x220); ptr(0x190, 0x240); ptr(0x1A0, 0x260); str(0x200, "abc110_hall"); str(0x220, "~abc120_cave"); str(0x240, "$placeholder"); str(0x260, "abc130_path");
+    auto t = decodeLoadTable(View(d)); CHECK(t.areas.size() == 1 && t.zones.size() == 1 && t.areas[0].archives.size() == 3 && t.areas[0].when[0] == 5 && t.zones[0].when[1] == 7 && t.zones[0].archives[0] == "abc130_path");
+    auto n = neighbors(t, {"ABC110_hall", "abc120_cave", "abc130_path", "abc100_yard"}, "abc100_yard"); CHECK(n.size() == 3 && n[0].wad == "ABC110_hall" && n[0].kind == Neighbor::Always && n[1].wad == "abc130_path" && n[1].kind == Neighbor::OnTheWay && n[2].kind == Neighbor::MayStay); CHECK(neighbors(t, {"abc110_hall"}, "abc999_else").empty());
+    for (size_t c = 0; c < 0x260; c += 7) { auto cut = d; cut.resize(c); THROWS(decodeLoadTable(View(cut))); } auto bad = d; std::memset(&bad[0xD8], 0xFF, 8); THROWS(decodeLoadTable(View(bad))); bad = d; std::memset(&bad[0x110], 0xFF, 8); THROWS(decodeLoadTable(View(bad))); bad = d; bad[0x88] = 'X'; THROWS(decodeLoadTable(View(bad)));
+}
+/// A yard with a step, a wall, a cliff and a patch of deep snow.
+static void ground() {
+    auto quad = [](std::vector<GroundTri>& o, V3 a, V3 b, V3 c, V3 e, bool snow = false) { o.push_back({a, b, c, snow}); o.push_back({a, c, e, snow}); }; int calls = 0;
+    Ground g([&](V3, V3, std::vector<GroundTri>& o) { ++calls; quad(o, {-10, 0, -10}, {-10, 0, 10}, {3, 0, 10}, {3, 0, -10}); quad(o, {3, 0, -10}, {3, 0, 10}, {3, .3f, 10}, {3, .3f, -10}); quad(o, {3, .3f, -10}, {3, .3f, 10}, {9, .3f, 10}, {9, .3f, -10}); quad(o, {-10, 0, 5}, {3, 0, 5}, {3, 3, 5}, {-10, 3, 5}); quad(o, {-9, .4f, -9}, {-9, .4f, -5}, {-5, .4f, -5}, {-5, .4f, -9}, true); });
+    float y = 9; CHECK(g.height({0, 1, 0}, .5f, 5, y) && std::fabs(y) < 1e-5f); CHECK(!g.height({20, 1, 0}, .5f, 5, y)); CHECK(g.height({-7, 1, -7}, .5f, 5, y) && std::fabs(y - .15f) < 1e-4f); /* 25 cm into the snow */ g.snowDepth = [](V3) { return .1f; }; CHECK(g.height({-7, 1, -7}, .5f, 5, y) && std::fabs(y - .3f) < 1e-4f); g.snowDepth = [](V3) { return 2.f; }; CHECK(g.height({-7, 1, -7}, .5f, 5, y) && std::fabs(y) < 1e-4f); // never below the solid ground
+    V3 p = g.move({2.9f, 0, 0}, {3.1f, 0, 0}); CHECK(std::fabs(p.y - .3f) < 1e-4f); /* up the step */ p = {0, 0, 4}; for (int i = 0; i < 40; ++i) p = g.move(p, p + V3{.05f, 0, .05f}); CHECK(p.z < 5 - g.radius + .01f && p.x > 1.5f); /* along the wall, not through it */ p = {8.5f, .3f, 0}; for (int i = 0; i < 40; ++i) p = g.move(p, p + V3{.05f, 0, 0}); CHECK(p.x <= 9.01f); // stays on the edge
+    CHECK(std::fabs(g.clear({0, 1, 0}, {0, 1, 10}) - .5f) < 1e-3f && g.clear({0, 1, 0}, {0, 1, -4}) == 1); const int had = calls; g.height({0, 1, 0}, 1, 1, y); CHECK(calls == had);
+}
 /// Two strips of cloth held by a synthetic resource: decode, damage, bind, hang, stay in one piece.
 static std::vector<uint8_t> clothFile() {
     std::vector<uint8_t> d(0x800); auto put = [&](size_t at, auto v) { std::memcpy(&d[at], &v, sizeof v); }; auto arr = [&](size_t at, size_t to, int n, int stride) { put(at, uint32_t(to - at)); put(at + 8, uint16_t(n)); put(at + 10, uint16_t(stride)); }; auto str = [&](size_t at, const char* t) { std::memcpy(&d[at], t, strlen(t)); };
@@ -130,4 +151,4 @@ static void cloth() {
     for (size_t n = 0; n < 0x72C; n += 7) { auto cut = d; cut.resize(n); THROWS(decodeCloth(View(cut))); } auto bad = d; bad[0x400] = 200; THROWS(decodeCloth(View(bad))); bad = d; bad[0x4C0] = 9; THROWS(decodeCloth(View(bad)));
     Skeleton sk; Bone r; r.name = "root"; r.parent = -1; sk.bones.push_back(r); for (auto& p : c.rest) { Bone b; b.name = "p"; b.parent = 0; b.world.m[3][0] = p.x; b.world.m[3][1] = p.y; b.world.m[3][2] = p.z; b.local = b.world; sk.bones.push_back(b); } bindCloth(s, sk); CHECK(s.cloths.size() == 1 && s.cloths[0].joints[3].joint == 4); Skeleton other; other.bones.push_back(r); auto t = decodeCloth(View(d)); bindCloth(t, other); CHECK(t.cloths.empty());
 }
-int main(int argc, char** argv) { std::string w = argc > 1 ? argv[1] : "unit"; int rc = 0; try { if (w == "game") rc = game(argc > 2 ? argv[2] : ""); else { views(); archives(); zips(); glm(); gla(); md3(); moves(); images(); stepsAndCuts(); lightRecords(); cloth(); staticMeshes(); effects(); equipment(); motions(); } } catch (const std::exception& e) { ++gFail; printf("FAIL stopped: %s\n", e.what()); } if (rc == 77) return 77; printf("%d checks, %d failed\n", gRun, gFail); return gFail ? 1 : 0; }
+int main(int argc, char** argv) { std::string w = argc > 1 ? argv[1] : "unit"; int rc = 0; try { if (w == "game") rc = game(argc > 2 ? argv[2] : ""); else { views(); archives(); zips(); glm(); gla(); md3(); moves(); images(); stepsAndCuts(); lightRecords(); reflectionRecord(); loadTable(); ground(); cloth(); staticMeshes(); effects(); equipment(); motions(); } } catch (const std::exception& e) { ++gFail; printf("FAIL stopped: %s\n", e.what()); } if (rc == 77) return 77; printf("%d checks, %d failed\n", gRun, gFail); return gFail ? 1 : 0; }

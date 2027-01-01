@@ -49,7 +49,17 @@ Light comes from the level and its region's archives (`for075_lighting`, `for075
 
 **Mist** (`volumetric_fog_*_cs`, 0x1404D9220): density as stored, full below `VerticalRelativePosition` **measured from the camera's height**, thinning with e^(-VerticalFalloff x height) above it, faded in between one and two start distances. The air in front of the camera is cut into 240 x 135 x 128 cells, slice = 0.2 log2(1 + 31 distance / reach). Each cell scatters with its density and absorbs with DensityOpacity; sun, lamps and the probes' first coefficient x 0.282 light it evenly from all sides (1 / 4 pi). Rows are summed from front to back. Transparent surfaces and particles read the same cells.
 
-**Deep snow.** Eight levels draw the snow's height from above into a texture; GodForge runs the same shaders once, without footprints.
+**Deep snow.** Eight levels draw the snow's height from above into a texture; GodForge runs the same shaders for the whole level at once.
+
+**Pressed snow.** Kratos, Atreus, the axe and some objects carry simple shapes on their joints with the material `MAT_C381C6126F07AFCB` (Kratos: 12 shapes of 286 vertices). They are drawn from above into the same height texture before the snow is made from it, so the snow sinks where feet, knees or the axe touch it. Models without these shapes leave no trail. Order: untouched heights, shapes (the lower value stays), limits such as rocks (the higher value stays), snow. Inferred: the two blend operations; the shader names and results fit. In the shade the pressed snow comes out brighter than the crust beside it; that is what the game's shader writes, but it was not compared with the running game.
+
+**Areas loaded together.** `exec/dc/pc_le/gbl_wadloadtable.dcb`, name `DC_gbl_wadloadtable` at 0x88. At 0xD0 {pointer, count} of area rows (32 bytes: area hash, state hash, pointer, count), at 0xE0 the same for loading zones (40 bytes: area, zone, variation, pointer, count). Each row lists archives through pointers to strings. Pointers count from their own place. Names with `$` are placeholders. Inferred: `~` in front means the archive may stay but is not asked for. Hash: the same as for other names.
+
+**Mirrored surroundings.** Zone setting class 0x34: EnableSSR +0x48, SSRMinimumGloss +0x50, RayDistance (u16) +0x56, ScreenBorder +0x5C, ObjectThickness +0x64; the byte after each says "not set". Rays follow the surface's gloss in steps of 1.5 pixels at half size and count as a hit between 1 - thickness / depth and 0.99 of the ray's depth. The result replaces the sky's reflection by saturate(2 x hits - 0.25), fading at the border and below the minimum gloss. Not compared with a picture from the running game.
+
+**Collision.** Resource type 0x23 holds the game's own collision. Large meshes in it are packed (`RS`, `PELM` blocks) and **not decoded**. Type 9 (`PHY_PhysicsObject`) is a 176-byte body description.
+
+**Walking** in the level view stands on what is visible instead: floors up to 60 degrees, steps up to 55 cm, body 32 cm in radius, plants ignored. Invisible walls of the game are therefore not respected. Speeds are those of the clips (Kratos: walk 1.5, jog 3.0, run 4.0 m/s). Characters without such clips borrow those of Kratos by joint name, and the log says so.
 
 Inferred:
 - Which zone applies: by area number in the name, the plain one last.
@@ -77,7 +87,7 @@ Particles: EFFECT_FORMATS.md.
 
 **Running water.** Rivers and drifting skies shift their textures along a flow map. Their shaders read `windTime`, which the program sets to seconds x 0.01 (0x1404D3CE5; the seconds add up every frame at 0x1404780BC). Other water has a clip of its own: ANIMATION_FORMATS.md, "Value tracks". Only the texture moves; the lake surface that is lifted by a drawn height map (`crt_waterheight_*`) stays flat.
 
-Not drawn: local reflection probes, waves that lift the water surface, footprints. Neighboring areas are not loaded, so the edge of a level looks cut off.
+Not drawn: waves that lift the water surface, plants bending in the wind. The game can place local reflection probes (class 0x39), but no level does. Neighboring areas are loaded as far as video memory allows; cutscenes, enemies and sound archives are left out.
 
 ## Not decoded
 Instance flags at +0x64, object kind 4, some mesh-decal outputs.
