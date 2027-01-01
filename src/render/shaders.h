@@ -138,6 +138,7 @@ float2 lampShadow(int i,float3 w,float2 px,bool through_){SM m=Lsh[i];float4 p=w
 // Light of the sky through the part of it a probe sees: the product of both, as the game forms it.
 float3 skyAround(float4 o,float3 n,float2 k){float4 s[3];for(int i=0;i<3;i++)s[i]=float4(envSH[0][i],envSH[1][i],envSH[2][i]*envR.x-envSH[3][i]*envR.y,envSH[3][i]*envR.x+envSH[2][i]*envR.y);
  float3 c;float4 b=float4(k.x,n.yzx*k.y);for(int j=0;j<3;j++)c[j]=.282095*(b.x*dot(o,s[j])+dot(b.yzw,o.x*s[j].yzw+o.yzw*s[j].x));return max(c,0)*envT.rgb;}
+Texture2D Mir:register(t31);cbuffer Sr:register(b2){float4x4 vpM,pastM;float4 sr;/* strength, lowest gloss, border, thickness */float4 sr2;/* steps, pixels per step */};
 float3 worldAt(float2 uv,float d){float4 h=mul(float4(uv*float2(2,-2)+float2(-1,1),d,1),invVP);return h.xyz/h.w;}
 )";
 inline const char* kSceneMain = R"(
@@ -153,7 +154,24 @@ LitOut main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0){int3 p=int3(pos.xy,0);fl
  if(Far.Load(p)!=d&&probes(w,(fl&1)?0:N,c0,c1,c2,c3)){float4 b=float4(fl2.x,Nd.yzx*fl2.y),q2=basis(R,1);irr=max(b.x*c0.rgb+b.y*c1.rgb+b.z*c2.rgb+b.w*c3.rgb,0)+skyAround(float4(c0.a,c1.a,c2.a,c3.a),Nd,fl2);rad=max(q2.x*c0.rgb+q2.y*c1.rgb+q2.z*c2.rgb+q2.w*c3.rgb,0)+skyR*saturate(dot(q2,float4(c0.a,c1.a,c2.a,c3.a)));}
  else{float2 o=envR.z*lerp(1,float2(N.y,R.y)*.5+.5,envR.w);irr=skyAround(float4(3.544908,0,0,0),Nd,fl2)*o.x;rad=skyR*o.y;}
  float2 br=envBrdf(r,nv);float3 spec=cnt.w?Env.SampleLevel(ls,envDir(R),r*max(envT.w-3,0)).rgb/max(envEval(R,1),.02):1;
- q3.df+=irr*bounce(ao,dalb);q3.sp+=min(spec,16)*rad*(f0*br.x+br.y*f90)*fuzzAround(g.y,nv,1-r)*sa;q3.df=min(max(q3.df*fill,0),60000);q3.sp=min(max(q3.sp*fill,0),60000);return litOut(q3,emi*fill,dalb,sm,e,viewZ(uv,d));}
+ float3 around_=min(spec,16)*rad*sa;
+ if(sr.x>0){float4 m=Mir.Load(p);float2 e2=abs(uv*2-1);float b=sr.z,k=b*(b-1),edge=max(e2.x,e2.y);k=k==0?-1e5:1/k;edge=smoothstep(0,1,saturate(edge*k+(b*b-1)*k));/* nearer to the rim than the border fades out */
+  around_=lerp(around_,m.rgb/max(m.a,1e-4),saturate(2*m.a-.25)*edge*saturate((1-r-sr.y)*20)*sr.x);}
+ q3.df+=irr*bounce(ao,dalb);q3.sp+=around_*(f0*br.x+br.y*f90)*fuzzAround(g.y,nv,1-r);q3.df=min(max(q3.df*fill,0),60000);q3.sp=min(max(q3.sp*fill,0),60000);return litOut(q3,emi*fill,dalb,sm,e,viewZ(uv,d));}
+)";
+/// Reflections of what the picture itself shows, after ssao_ao_cs and ssreflections_cs: rays spread like the gloss of the surface walk over the picture until
+/// something lies between 1% and the set thickness in front of them, and bring back the color the last picture had there. rgb: sum of the hits, a: their share.
+/// The game walks a picture of half the size, 1.5 pixels at a time, with one ray per pixel smoothed over neighbours and time; here the rays of one pixel are averaged.
+inline const char* kMirrorPs = R"(
+Texture2D<float> Lin:register(t32);
+float4 main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{int3 p=int3(pos.xy,0);float d=D0.Load(p),gl=G0.Load(p).z;if(d>=1||gl<=sr.y)return 0;float2 size;Lin.GetDimensions(size.x,size.y);
+ float3 w=worldAt(uv,d),V=normalize(eye.xyz-w),N=normalize(N0.Load(p).xyz*2-1);float a=max((1-gl)*(1-gl),.001),z=Lin.Load(p);float3 X=normalize(cross(abs(N.y)<.99?float3(0,1,0):float3(1,0,0),N)),Y=cross(N,X);float4 sum=0;float n0=frac(52.9829189*frac(dot(pos.xy,float2(.06711056,.00583715))));
+ [loop]for(int i=0;i<4;i++){float k=misc.w*4+i;float2 x=frac(float2(n0,frac(n0*7.31))+float2(.7548777,.5698403)*(k+1));x.y*=.7;float c=sqrt((1-x.y)/(1+(a*a-1)*x.y)),s=sqrt(1-c*c),ph=6.2831853*x.x;float3 H=X*(s*cos(ph))+Y*(s*sin(ph))+N*c,R=reflect(-V,H);if(dot(R,N)<=0)continue;
+  float4 q=mul(float4(R,0),vpM);float2 ndc=uv*float2(2,-2)+float2(-1,1);float3 v=float3((q.xy-ndc*q.w)*float2(.5,-.5),-q.w/z)/z;/* how place and 1/depth change along the ray */float m=max(abs(v.x)*size.x,abs(v.y)*size.y);if(m<1e-9)continue;v*=sr2.y/m;
+  float3 at=float3(uv,1/z)+v*(.5+frac(n0+k*.618034));bool hit=false;[loop]for(int j=0;j<int(sr2.x);j++){if(any(at.xy<0)||any(at.xy>=1)||at.z<.01||at.z>10)break;float o=Lin.Load(int3(at.xy*size,0))*at.z;if(o<=.99&&o>=(sr.w>2.5?-1:1-sr.w*at.z)){hit=true;break;}at+=v;}
+  if(!hit&&at.z>1/96.)continue;float2 h=saturate(at.xy);float3 wd=eye.xyz+(worldAt(h,.5)-eye.xyz);float4 g=mul(float4(worldAt(h,.5)-eye.xyz,0),vpM);wd=eye.xyz+(worldAt(h,.5)-eye.xyz)*(1/max(at.z,1e-4)/max(g.w,1e-6));
+  float4 b=mul(float4(wd,1),pastM);if(b.w<=0)continue;float2 u=b.xy/b.w*float2(.5,-.5)+.5;if(any(u<0)||any(u>1))continue;sum+=float4(min(Mir.SampleLevel(ls,u,0).rgb,60000),1);}
+ return sum/4;}
 )";
 /// Light spreading under the skin (ssss_cs): blurs the light on the surface along one of two crossed directions that turn with the pixel.
 inline const char* kSkinPs = R"(Texture2D I:register(t0);Texture2D A:register(t1);SamplerState s:register(s1);cbuffer C:register(b0){float4 tap[8];/* share, place */float4 k;/* uv per unit, pass, strongest step */};

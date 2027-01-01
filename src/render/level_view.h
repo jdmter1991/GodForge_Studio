@@ -2,6 +2,7 @@
 // A game level in the viewport: static meshes with their placements, plus the separately modelled objects placed in it.
 #include "render/renderer.h"
 #include "resources/level.h"
+#include "resources/neighbors.h"
 #include "render/scene_light.h"
 #include "index/index.h"
 namespace gf {
@@ -14,6 +15,8 @@ public:
     LevelView(const Game& g, Renderer& r, const Index* index = nullptr) : game_(g), r_(r), index_(index) {}
     /// Adds a level. Several can be shown together: neighbouring archives share one world space.
     void load(const std::string& wad, const std::function<void(const std::string&)>& progress = {}, const std::atomic<bool>* cancel = nullptr, bool backdrop = false); /* backdrop: sky and distant scenery, not something to look around in */ void showSeason(Season);
+    /// Adds the areas the game keeps loaded together with the first one, nearest relation first, until video memory gets tight.
+    std::vector<std::string> loadNeighbors(const std::function<void(const std::string&)>& progress = {}, const std::atomic<bool>* cancel = nullptr); /* returns the ones added; `problems` names those there was no room for */
     /// Chooses detail levels for a camera position like the game does (distance ranges in metres times `scale`). scale 0: finest detail everywhere.
     /// With `viewProj`, placements outside the picture are left out, except close ones that can throw a shadow into it.
     void select(V3 eye, float scale = 1, const M44* viewProj = nullptr); std::vector<std::shared_ptr<RenderModel>> drawList() const; void frame(Camera&) const; /// Named places to jump to (chests, doors, encounters, ...).

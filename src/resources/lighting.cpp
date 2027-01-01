@@ -10,7 +10,7 @@ LightDef decodeLight(View d, std::string name) {
     return l;
 }
 namespace {
-struct Field { uint16_t at; const char* name; char type; }; // f number, c color, s text, b byte
+struct Field { uint16_t at; const char* name; char type; }; // f number, c color, s text, b byte, w whole number of two bytes
 const std::map<uint32_t, std::vector<Field>>& fields() {
     static const std::map<uint32_t, std::vector<Field>> t{
         {0x28, {{0x48, "EnvironmentMap", 's'}, {0x60, "Tint", 'c'}, {0x74, "EVIntensity", 'f'}, {0x7C, "Rotation", 'f'}, {0x84, "NoGiOcclusionAmount", 'f'}, {0x8C, "NoGiOcclusionIsHemisphere", 'f'}}},
@@ -21,6 +21,7 @@ const std::map<uint32_t, std::vector<Field>>& fields() {
         {0x2D, {{0x48, "Brightness", 'f'}, {0x50, "Falloff", 'f'}, {0x58, "Scale", 'f'}, {0x60, "VignetteColor", 'c'}}},
         {0x30, {{0x48, "StartLuminance", 'f'}, {0x50, "HdrStartOffset", 'f'}, {0x58, "FullLuminance", 'f'}, {0x60, "ContributionFalloff", 'f'}, {0x68, "MaxLuminance", 'f'}, {0x70, "MaxFalloff", 'f'}, {0x78, "FinalScale", 'f'}, {0x80, "HdrMultiplier", 'f'}, {0x88, "NarrowBloomSigma", 'f'}, {0x90, "NarrowBloomScale", 'f'}, {0x98, "WideBloomSigma", 'f'}, {0xA0, "WideBloomScale", 'f'}}},
         {0x31, {{0x50, "LightColor", 'c'}, {0x64, "LightIntensity", 'f'}, {0x6C, "LightElevation", 'f'}, {0x74, "LightAngle", 'f'}, {0x7C, "LightDirectionalityPower", 'f'}, {0x90, "HazeColor", 'c'}, {0xA4, "HazeIntensity", 'f'}, {0xAC, "VerticalFalloff", 'f'}, {0xB4, "VerticalRelativePosition", 'f'}, {0xBC, "DensityMultiplier", 'f'}, {0xC4, "StartDistance", 'f'}, {0xCC, "OverrideSkyDepth", 'f'}}},
+        {0x34, {{0x48, "EnableSSR", 'f'}, {0x50, "SSRMinimumGloss", 'f'}, {0x56, "RayDistance", 'w'}, {0x5C, "ScreenBorder", 'f'}, {0x64, "ObjectThickness", 'f'}}},
         {0x76, {{0x48, "Direction", 'h'}, {0x50, "Strength", 'f'}, {0x58, "GustFactor", 'f'}}}, // wind
         {0x32, {{0x48, "FogEffectiveDistance", 'f'}, {0x50, "Density", 'f'}, {0x58, "DensityOpacity", 'f'}, {0x60, "VerticalFalloff", 'f'}, {0x68, "VerticalRelativePosition", 'f'}, {0x70, "FogAlbedo", 'c'}, {0x84, "FogStartDistance", 'f'}, {0x8C, "FogShadowFade", 'f'}}},
         {0x38, {{0x48, "Default", 'f'}, {0x50, "NaturalSunSky", 'f'}, {0x58, "InteriorOrArtificial", 'f'}, {0x60, "GameplayCombat", 'f'}, {0x68, "CinematicKey", 'f'}, {0x70, "CinematicRimShaping", 'f'}, {0x78, "SpecialFXEnvironmentFX", 'f'}, {0x80, "SpecialFXMagic", 'f'}, {0x88, "SpecialFXCharacters", 'f'}, {0x90, "SpecialFXBosses", 'f'}, {0x98, "Bifrost", 'f'}, {0xA0, "Bifrost2", 'f'}, {0xA8, "Bifrost3", 'f'}, {0xB0, "VisualLanguage", 'f'}, {0xB8, "CharacterReadability", 'f'}, {0xC0, "DirLight", 'f'}, {0xC8, "Navigation", 'f'}, {0xD0, "Custom1", 'f'}, {0xD8, "Custom2", 'f'}, {0xE0, "Custom3", 'f'}, {0xE8, "FreyaBifrost", 'f'}}}};
@@ -29,8 +30,8 @@ const std::map<uint32_t, std::vector<Field>>& fields() {
 }
 std::optional<ZoneSetting> decodeZoneSetting(View d, std::string name) {
     uint32_t cls = d.at<uint32_t>(0x50); auto t = fields().find(cls); if (t == fields().end()) return {}; ZoneSetting s; s.name = std::move(name); s.kind = ZoneKind(cls); const size_t b = 0x64 + (d.at<uint32_t>(0x60) == 1 ? 4 : 0);
-    for (auto& f : t->second) { size_t size = f.type == 'c' ? 16 : f.type == 'h' ? 6 : f.type == 's' ? 8 : f.type == 'b' ? 1 : 4; if (d.at<uint8_t>(b + f.at + size)) continue; // the byte after a value marks it as not set
-        if (f.type == 'h') { V3 v; for (size_t k = 0; k < 3; ++k) (&v.x)[k] = halfToFloat(d.at<uint16_t>(b + f.at + 2 * k)); s.colors[f.name] = v; } else if (f.type == 's') { auto o = d.at<uint32_t>(b + f.at); if (o) s.texture = d.str(b + o, 200); } else if (f.type == 'b') s.values[f.name] = d.at<uint8_t>(b + f.at); else if (f.type == 'f') { float v = d.at<float>(b + f.at); if (!std::isfinite(v)) throw ParseError("lighting setting is not a number"); s.values[f.name] = v; } else { V3 v{d.at<float>(b + f.at), d.at<float>(b + f.at + 4), d.at<float>(b + f.at + 8)}; if (!std::isfinite(v.x + v.y + v.z)) throw ParseError("lighting setting is not a number"); s.colors[f.name] = v; } }
+    for (auto& f : t->second) { size_t size = f.type == 'c' ? 16 : f.type == 'h' ? 6 : f.type == 's' ? 8 : f.type == 'b' ? 1 : f.type == 'w' ? 2 : 4; if (d.at<uint8_t>(b + f.at + size)) continue; // the byte after a value marks it as not set
+        if (f.type == 'h') { V3 v; for (size_t k = 0; k < 3; ++k) (&v.x)[k] = halfToFloat(d.at<uint16_t>(b + f.at + 2 * k)); s.colors[f.name] = v; } else if (f.type == 's') { auto o = d.at<uint32_t>(b + f.at); if (o) s.texture = d.str(b + o, 200); } else if (f.type == 'b') s.values[f.name] = d.at<uint8_t>(b + f.at); else if (f.type == 'w') s.values[f.name] = d.at<uint16_t>(b + f.at); else if (f.type == 'f') { float v = d.at<float>(b + f.at); if (!std::isfinite(v)) throw ParseError("lighting setting is not a number"); s.values[f.name] = v; } else { V3 v{d.at<float>(b + f.at), d.at<float>(b + f.at + 4), d.at<float>(b + f.at + 8)}; if (!std::isfinite(v.x + v.y + v.z)) throw ParseError("lighting setting is not a number"); s.colors[f.name] = v; } }
     return s;
 }
 const ZoneSetting* LightZone::find(ZoneKind k) const { for (auto& s : settings) if (s.kind == k) return &s; return nullptr; }

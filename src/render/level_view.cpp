@@ -42,6 +42,10 @@ void LevelView::load(const std::string& wad, const std::function<void(const std:
     if (backdrop && wads.size() > 1) { lo = oldLo; hi = oldHi; c[0].clear(); }
     for (auto& l : layers) l.placements = 0; for (auto& e : entries) for (size_t i = 0; i < e.layer.size(); ++i) if (e.mesh->draws[i].flags & kDrawMainView) ++layers[size_t(e.layer[i])].placements; if (!c[0].empty()) { float* o[2] = {&lo.x, &hi.x}; for (int k = 0; k < 3; ++k) { std::sort(c[k].begin(), c[k].end()); o[0][k] = c[k][c[k].size() / 10]; o[1][k] = c[k][c[k].size() * 9 / 10]; } }
 }
+std::vector<std::string> LevelView::loadNeighbors(const std::function<void(const std::string&)>& say, const std::atomic<bool>* cancel) {
+    std::vector<std::string> added; if (wads.empty()) return added; std::string room; for (auto& n : neighbors(game_, wads.front())) { if (n.kind != Neighbor::Always || std::find(wads.begin(), wads.end(), n.wad) != wads.end() || !hasLevel(*game_.wad(n.wad))) continue; if (r_.memoryUse() > .8f) { room += (room.empty() ? "" : ", ") + n.wad; continue; } load(n.wad, [&](const std::string& s) { if (say) say(n.wad + ": " + s); }, cancel); added.push_back(n.wad); }
+    if (!room.empty()) problems.push_back("no video memory left for these neighboring areas: " + room); return added;
+}
 void LevelView::showSeason(Season s) {
     for (auto& l : layers) if (l.season != Season::Any) l.shown = l.season == s;
     // One sky at a time: the season's own dome, otherwise the general one.
