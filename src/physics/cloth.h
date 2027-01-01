@@ -21,18 +21,20 @@ struct HairLock { int joint = -1; V3 root, tip; bool head = false; std::vector<s
 /// Adds helper joints for beards, hair and furs to the model and re-weights those meshes. Call before the model is uploaded.
 std::vector<HairLock> addHairJoints(Model&, const Wad&);
 /// How the named game settings enter GodForge's solver. The names and values are the game's; these factors are ours (docs/PHYSICS.md).
-struct ClothTuning { float damp = .15f, goal = 1, friction = 0, tether = 1.05f; bool worldMotion = true, radius = true, stiffness = true; int passes = 0; /* 0: as the cloth says */ };
+struct ClothTuning { float damp = .5f, goal = 1, friction = 0, tether = 1.05f; bool worldMotion = true, radius = true, stiffness = true; int passes = 0; /* 0: as the cloth says */ };
 struct PhysicsSettings { bool cloth = true, hair = true; float gravity = 1, stiffness = 1, damping = 1; V3 wind{}; /* metres per second */ bool replaceOriginal = false; /* simulate even where the clip carries its own cloth motion */ ClothTuning tuning; };
 class Physics {
 public:
     Physics(const Wad&, const Skeleton&, std::vector<HairLock>); bool empty() const { return set_.cloths.empty() && locks_.empty(); } const ClothSet& cloth() const { return set_; } const std::vector<HairLock>& hair() const { return locks_; }
     void reset(const std::vector<M44>& world); /// Moves the whole state along with the body: used when a clip loops or the character is relocated.
-    void carry(const std::vector<M44>& world); void step(const std::vector<M44>& world, float seconds, const PhysicsSettings&);
+    void carry(const std::vector<M44>& world); /// How far the body shape would jump (metres): a clip whose end differs from its start must not whip the cloth.
+    float jump(const std::vector<M44>& world) const; void step(const std::vector<M44>& world, float seconds, const PhysicsSettings&); // always use the same step length: leftovers of a frame make the cloth jump
     /// Cloths whose joints a clip moves itself keep that original motion. Takes a few poses spread over the clip.
     void findOriginal(const std::vector<std::vector<M44>>& poses); const std::vector<char>& original() const { return original_; }
-    void apply(std::vector<M44>& world, const PhysicsSettings&) const; const std::vector<V3>& points(size_t cloth) const { return s_.at(cloth).p; } float stretch() const; /* worst structural link length relative to rest */
+    /// part: where between the last two steps (1 = the last one).
+    void apply(std::vector<M44>& world, const PhysicsSettings&, float part = 1) const; const std::vector<V3>& points(size_t cloth) const { return s_.at(cloth).p; } float stretch() const; /* worst structural link length relative to rest */
 private:
-    struct State { std::vector<V3> p, v, t; }; void targets(const std::vector<M44>&, std::vector<State>&) const; std::vector<M44> capsuleWorld(const std::vector<M44>&) const;
-    ClothSet set_; const Skeleton* sk_; std::vector<HairLock> locks_; std::vector<State> s_; struct Tip { V3 p, v; }; std::vector<Tip> tips_; std::vector<M44> last_; float time_ = 0; std::vector<char> original_; std::vector<std::vector<float>> clothGap_; std::vector<std::vector<float>> hairGap_;
+    void keepLast(); struct State { std::vector<V3> p, v, t; }; void targets(const std::vector<M44>&, std::vector<State>&) const; std::vector<M44> capsuleWorld(const std::vector<M44>&) const;
+    ClothSet set_; const Skeleton* sk_; std::vector<HairLock> locks_; std::vector<State> s_; std::vector<std::vector<V3>> was_; std::vector<V3> tipWas_; /* one step earlier */ struct Tip { V3 p, v; }; std::vector<Tip> tips_; std::vector<M44> last_; float time_ = 0; std::vector<char> original_; std::vector<std::vector<float>> clothGap_; std::vector<std::vector<float>> hairGap_;
 };
 }

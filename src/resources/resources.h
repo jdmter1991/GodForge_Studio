@@ -10,7 +10,10 @@ struct Texture {
     std::array<uint8_t, 4> swizzle{4, 5, 6, 7}; // GNF destination select: 0=0 1=1 4..7=RGBA
     std::vector<Mip> mips; std::vector<uint8_t> pixels; // linear (detiled), original block compression preserved
 };
-Texture decodeGnf(View gnf, uint32_t missingMips = 0); // missingMips: largest mips left out of the data
+Texture decodeGnf(View gnf, uint32_t missingMips = 0, uint32_t layers = 1, uint32_t layer = 0); // missingMips: largest mips left out of the data
+struct Volume { uint32_t w = 0, h = 0, d = 0, bytes = 0; DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN; std::vector<uint8_t> pixels; };
+Volume decodeVolume(View gnf); Texture decodeCube(View gnf); // cube: six faces after each other, each with its mips
+std::vector<uint8_t> textureBytes(const Game&, const Wad&, const std::string& entryName); // whole GNF image, empty when missing
 void detile(const uint8_t* src, size_t srcSize, uint8_t* dst, uint32_t elemsW, uint32_t elemsH, uint32_t bytesPerElem);
 uint64_t textureHashFromName(std::string_view name);
 /// Resolves full-resolution streamed mips, falling back to the WAD-resident tail.
@@ -19,7 +22,7 @@ std::optional<Texture> loadTexture(const Game&, const Wad&, const std::string& e
 struct Attribute { uint8_t semantic, type, count, offset, buffer; };
 struct SubMesh {
     int group = 0, part = 0, lod = 0; uint16_t bone = 0; uint32_t material = 0, draw = 0; uint64_t streamHash = 0; std::array<float, 4> partDistances{}; V3 quantScale, quantBias; std::vector<Attribute> attributes;
-    std::vector<V3> pos, nrm; std::vector<V4> tan; std::array<std::vector<V2>, 4> uv; std::vector<V4> color; std::vector<std::array<uint16_t, 4>> joints; std::vector<V4> weights; std::vector<uint32_t> indices;
+    std::vector<V3> pos, nrm; std::vector<V4> tan; std::array<std::vector<V2>, 4> uv; std::vector<V4> color, tint; std::vector<uint8_t> secondFrame; /* packed turn from the first texture set's tangent to the second's */ std::vector<std::array<uint16_t, 4>> joints; std::vector<V4> weights; std::vector<uint32_t> indices;
     bool skinned() const { return !joints.empty(); } std::string dataSource, error;
 };
 struct Mesh { std::string name; std::vector<SubMesh> parts; std::vector<std::string> poseDrivers; uint32_t groupCount = 0; };

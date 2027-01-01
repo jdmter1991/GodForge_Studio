@@ -36,7 +36,7 @@ Order, names, ranges and defaults come from a plain data table in `GoW.exe`. **C
 Most floats are stored as a share of their range (the table marks which). `godforge cloth <character>` prints them converted.
 
 **Used:** VerletSteps, ConstraintSteps, damp, gscale, GoalStrength, WorldMotionScale, WorldRotScale, the three stiffnesses, CollisionRadiusScale and the switches named above.
-**Interpretation:** what each one does is read from its name. `damp` enters as 0.15 x its value per second, a factor chosen by comparison; the result depends on it only weakly.
+**Interpretation:** what each one does is read from its name. `damp` enters as 0.5 x its value per second, a factor chosen by comparison; the result depends on it only weakly.
 **Known but not used:** all others, including MotionResponce, Softness, FrictionCoefficient and the game's wind.
 **Unknown:** the extra arrays from 0x98 of the cloth record.
 
@@ -54,6 +54,16 @@ Most floats are stored as a share of their range (the table marks which). `godfo
 
 How lively the cloth is compared with the original (1.0 = the same) went from 0.93-1.49 to 0.87-1.23 on Kratos's skirts.
 
+The table was measured with the earlier damping factor of 0.15. With 0.5, in the three windows where the original cloth really moves:
+
+| Scene | Distance, cm | Liveliness |
+|---|---|---|
+| Snake head, 5 s | 6.9 | 0.43 |
+| Snake head, 25 s | 4.9 | 0.86 |
+| Kratos, Henge, 60 s | 6.5 | 1.03 |
+
+In most other windows of these clips the cloth is parked and says nothing about motion.
+
 This reference has limits. In several scenes the baked cloth passes up to 12 cm through the legs, so it was made offline and not by the game's live solver; poses there cannot match exactly. In the Hel and Thor scenes it mostly keeps to the decoded capsules within 1-3 cm, which supports their meaning.
 
 | Model | Cloths |
@@ -64,7 +74,7 @@ This reference has limits. In several scenes the baked cloth passes up to 12 cm 
 | Zeus, young Kratos | none, and no strand hair |
 
 ## Behavior
-- Steps and passes come from each cloth (mostly 4 steps per frame at 60 fps, 3 passes). Clips with their own cloth motion keep it, unless **Replace original cloth motion** is on (`--replace-cloth`). A time jump starts from a settled state one second earlier, so stills and exports are repeatable. When a clip loops, the motion carries over.
+- Steps and passes come from each cloth (mostly 4 steps per frame at 60 fps, 3 passes). Clips with their own cloth motion keep it, unless **Replace original cloth motion** is on (`--replace-cloth`). A time jump starts from a settled state one second earlier, so stills and exports are repeatable. When a clip loops, the cloth is carried along with the jump of the pose, and it is moved rigidly when a camera cut puts the body somewhere else; both used to throw it about. Time left over from a step is kept for the next frame.
 - A point that starts inside a capsule is never pushed further out than its rest distance, so tight clothing does not puff up.
 - Physics moves only cloth and helper joints (and what hangs from them). A test checks that all other joints stay exactly as animated.
 - Fast attacks can stretch single links for a moment: 17 % worst case in Kratos's blade attack, 21 % in his first axe attack, 28 % in an Atreus cutscene. The game's own cutscene cloth differs from its rest lengths by 3-9 % on average.

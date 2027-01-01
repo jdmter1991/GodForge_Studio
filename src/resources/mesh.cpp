@@ -1,7 +1,7 @@
 #include "resources.h"
 #include <algorithm>
 namespace gf {
-static uint32_t typeSize(uint8_t t) { switch (t) { case 0: return 4; case 1: case 4: case 6: case 7: return 2; case 2: case 3: return 4; case 8: return 1; default: throw ParseError("unknown vertex data type " + std::to_string(t)); } }
+static uint32_t typeSize(uint8_t t) { switch (t) { case 0: return 4; case 1: case 4: case 6: case 7: return 2; case 2: case 3: return 4; case 8: case 10: return 1; default: throw ParseError("unknown vertex data type " + std::to_string(t)); } }
 static float half(uint16_t h) { uint32_t s = uint32_t(h & 0x8000) << 16, e = h >> 10 & 31, m = h & 1023, r; if (e == 31) r = s | 0x7F800000 | m << 13; else if (e) r = s | (e + 112) << 23 | m << 13; else { float f = float(m) / 16777216.f; return s ? -f : f; } float f; memcpy(&f, &r, 4); return f; }
 /// Part record shared by character meshes and static level meshes.
 SubMesh decodePart(View d, size_t b) {
@@ -39,7 +39,7 @@ void decodeSubMeshAt(SubMesh& s, View d, View data, size_t b) {
             for (int k = 0; k < std::min(comps, 4); ++k) switch (a.type) {
                 case 0: f[k] = vb.at<float>(o + 4 * k); break; case 1: f[k] = half(vb.at<uint16_t>(o + ts * k)); break; case 2: f[k] = float(vb.at<uint32_t>(o + 4 * k)); break;
                 case 3: { uint32_t q = vb.at<uint32_t>(o); f[k] = k < 3 ? float(q >> (10 * k) & 1023) / 1023.f : float(q >> 30) / 3.f; } break;
-                case 4: f[k] = float(vb.at<uint16_t>(o + ts * k)); break; case 6: f[k] = float(vb.at<uint16_t>(o + ts * k)) / 65535.f; break; case 7: f[k] = std::max(-1.f, float(vb.at<int16_t>(o + ts * k)) / 32767.f); break; case 8: f[k] = a.semantic == 9 ? float(vb.at<uint8_t>(o + k)) : float(vb.at<uint8_t>(o + k)) / 255.f; break; }
+                case 4: f[k] = float(vb.at<uint16_t>(o + ts * k)); break; case 6: f[k] = float(vb.at<uint16_t>(o + ts * k)) / 65535.f; break; case 7: f[k] = std::max(-1.f, float(vb.at<int16_t>(o + ts * k)) / 32767.f); break; case 10: f[k] = float(vb.at<uint8_t>(o + k)) / 255.f; break; case 8: f[k] = a.semantic == 9 ? float(vb.at<uint8_t>(o + k)) : float(vb.at<uint8_t>(o + k)) / 255.f; break; }
             out[v] = {f[0], f[1], f[2], f[3]}; }
         switch (a.semantic) {
         case 0: s.pos.resize(vc); for (uint32_t v = 0; v < vc; ++v) s.pos[v] = a.type == 0 ? V3{out[v].x, out[v].y, out[v].z} : V3{out[v].x * s.quantScale.x + s.quantBias.x, out[v].y * s.quantScale.y + s.quantBias.y, out[v].z * s.quantScale.z + s.quantBias.z}; break;
@@ -48,6 +48,8 @@ void decodeSubMeshAt(SubMesh& s, View d, View data, size_t b) {
         case 3: case 4: case 5: { auto& u = s.uv[a.semantic - 3]; u.resize(vc); for (uint32_t v = 0; v < vc; ++v) u[v] = {out[v].x, out[v].y}; } break;
         case 9: s.joints.resize(vc); for (uint32_t v = 0; v < vc; ++v) s.joints[v] = {uint16_t(out[v].x), uint16_t(out[v].y), uint16_t(out[v].z), uint16_t(out[v].w)}; break;
         case 10: s.weights.resize(vc); for (uint32_t v = 0; v < vc; ++v) s.weights[v] = {out[v].x, out[v].y, out[v].z, 1 - (out[v].x + out[v].y + out[v].z)}; break; // original VS: w3 = 1 - (w0+w1+w2)
+        case 7: if (a.type == 10) s.tint = std::move(out); break; // vertex color, COLOR0 of the original vertex shaders
+        case 15: if (a.type == 2) { s.secondFrame.resize(vc); for (uint32_t v = 0; v < vc; ++v) s.secondFrame[v] = uint8_t(out[v].x); } break; // the original vertex shader unpacks the low byte
         case 11: s.color = std::move(out); break; // painted layer blend; the original vertex shader passes it on as TEXCOORD5
         default: break; } // other semantics stay described in `attributes`; raw bytes remain in the source resource
     }

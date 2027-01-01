@@ -21,3 +21,16 @@ Act: 0x10 kind (4 inline, 5 streamed from `.as`), 0x18 offset, 0x1C size, 0x20 h
 1C components are centred: `(code - 2^(bits-1)) / 2^(bits-1) * sqrt(1/2)`. Component orders: (3,1,2,0), (0,3,2,1), (0,1,3,2), (0,1,2,3).
 
 The `default` act also contains clips for material and effect rigs. Their channel count differs from the character rig, so they are refused rather than applied. Clips named `#Additive Blend` are additive layers.
+
+## State tracks
+States are 24-byte records with offsets relative to the clip. Type 0 is the skeleton, 8 switches, 4 joint references, 9 floats. A track has 16 bytes: u32 id, u32 0, u16 samples +8, u16 repeats +12, u16 data offset +14 from the record.
+
+- **Type 8**, a byte per 1/60 s: 1 shows, 0 hides a joint and everything below it. The Guardian Shield folds this way.
+- **Type 4**, a u32 per 1/30 s: the character joint a weapon hangs on. In Atreus's bow clips the weapon's own `zeroJoint` lands on that joint within 1 mm.
+
+Where the repeats lie is unknown; the last sample is held.
+
+## Hand poses
+`LeftHandPoseBlend` and `RightHandPoseBlend` hold eight poses (cling, fist, open, relaxed, release, tense, weapon, weaponadjust). They are **offsets** in each joint's space: rotation = neutral x pose, position = neutral + pose. The neutral hand is the finger pose most clips start with (371 of Kratos's 589 left-hand clips exactly).
+
+Inferred: which pose applies. The game chooses at run time; GodForge takes the weapon grip when something hangs on that hand, otherwise relaxed, and leaves clips alone that move the fingers. Pick another under **Hands** or with `--hands`, `--left-hand`, `--right-hand`.

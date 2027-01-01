@@ -32,7 +32,20 @@ static DXGI_FORMAT mapFormat(uint32_t f, uint32_t t, uint32_t& B, uint32_t& px) 
     case 0x0C: B = 8; return t == 7 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R16G16B16A16_UNORM;
     } return DXGI_FORMAT_UNKNOWN;
 }
-Texture decodeGnf(View g, uint32_t missing) {
+// The header describes a padded, tiled volume, but the PC files hold plain, tightly packed texels with the padding left over at the end.
+// Checked with near-identity color tables and by joining neighbouring probe bricks.
+Volume decodeVolume(View g) {
+    if (g.at<uint32_t>(0) != 0x20464E47) throw ParseError("not a GNF image"); uint32_t a = g.at<uint32_t>(0x14), b = g.at<uint32_t>(0x18), c = g.at<uint32_t>(0x1C), d = g.at<uint32_t>(0x20); if (c >> 28 != 10) throw ParseError("not a volume texture");
+    Volume v; v.w = (b & 0x3FFF) + 1; v.h = (b >> 14 & 0x3FFF) + 1; v.d = (d & 0x1FFF) + 1; uint32_t bl; v.format = mapFormat(a >> 20 & 63, a >> 26 & 15, v.bytes, bl); if (v.format == DXGI_FORMAT_UNKNOWN || bl != 1) throw ParseError("unsupported volume format"); View px = g.from(0x100);
+    size_t pw = ((d >> 13 & 0x3FFF) + 8) & ~7u, ph = (v.h + 7) & ~7u, pd = (v.d + 3) & ~3u, B = v.bytes; if (pw < v.w || pw * ph * pd > (size_t(1) << 28)) throw ParseError("volume size out of range"); px.check(0, pw * ph * pd * B); v.pixels.resize(size_t(v.w) * v.h * v.d * B);
+    for (size_t z = 0; z < v.d; ++z) for (size_t y = 0; y < v.h; ++y) memcpy(&v.pixels[(z * v.h + y) * v.w * B], px.p + (z * v.h + y) * v.w * B, v.w * B);
+    return v;
+}
+/// Every mip holds all layers after each other; a cube is stored as eight layers of which six are used.
+Texture decodeCube(View g) {
+    if (g.at<uint32_t>(0) != 0x20464E47 || g.at<uint32_t>(0x1C) >> 28 != 11) throw ParseError("not a cube map"); Texture r; for (uint32_t f = 0; f < 6; ++f) { auto t = decodeGnf(g, 0, 8, f); if (!f) { r = t; r.mips.clear(); r.pixels.clear(); } for (auto m : t.mips) { size_t o = r.pixels.size(); r.pixels.insert(r.pixels.end(), t.pixels.begin() + ptrdiff_t(m.offset), t.pixels.begin() + ptrdiff_t(m.offset + m.size)); m.offset = o; r.mips.push_back(m); } } return r; // face by face, each with its mips
+}
+Texture decodeGnf(View g, uint32_t missing, uint32_t layers, uint32_t layer) {
     if (g.at<uint32_t>(0) != 0x20464E47) throw ParseError("not a GNF image");
     Texture t; uint32_t a = g.at<uint32_t>(0x14), b = g.at<uint32_t>(0x18), c = g.at<uint32_t>(0x1C), d = g.at<uint32_t>(0x20); View px = g.from(0x100);
     t.gnfFormat = a >> 20 & 63; t.gnfNumType = a >> 26 & 15; t.width = (b & 0x3FFF) + 1; t.height = (b >> 14 & 0x3FFF) + 1; uint32_t mips = (c >> 16 & 15) + 1, pitch = (d >> 13 & 0x3FFF) + 1; 
@@ -44,13 +57,17 @@ Texture decodeGnf(View g, uint32_t missing) {
         uint32_t align = std::max(8u, 256u / (8u * B)), pw = m ? std::bit_ceil(ew) : std::max(ew, (pitch + bl - 1) / bl), ph = m ? std::bit_ceil(eh) : eh; // mip 0 pitch is explicit; tail mips are padded to powers of two
         pw = (pw + align - 1) / align * align; ph = (ph + 7) & ~7u; size_t tiled = size_t(pw) * ph * B;
         if (m < missing) continue;
-        if (src + size_t(pw) * ph * B > px.n) break; // streamed tail not present
-        std::vector<uint8_t> tmp(size_t(pw) * ph * B); detile(px.p + src, px.n - src, tmp.data(), pw, ph, B); size_t o = t.pixels.size(), row = size_t(ew) * B; t.pixels.resize(o + row * eh);
-        for (uint32_t y = 0; y < eh; ++y) memcpy(&t.pixels[o + row * y], &tmp[size_t(y) * pw * B], row); t.mips.push_back({w, h, o, row, row * eh}); src += tiled;
+        if (src + tiled * layers > px.n) break; // streamed tail not present
+        std::vector<uint8_t> tmp(size_t(pw) * ph * B); detile(px.p + src + tiled * layer, px.n - src - tiled * layer, tmp.data(), pw, ph, B); size_t o = t.pixels.size(), row = size_t(ew) * B; t.pixels.resize(o + row * eh);
+        for (uint32_t y = 0; y < eh; ++y) memcpy(&t.pixels[o + row * y], &tmp[size_t(y) * pw * B], row); t.mips.push_back({w, h, o, row, row * eh}); src += tiled * layers;
     }
     if (t.mips.empty()) throw ParseError("GNF contains no complete mip"); return t;
 }
 uint64_t textureHashFromName(std::string_view n) { auto k = n.rfind('_'); if (k == n.npos || n.size() - k - 1 != 16) return 0; uint64_t v = 0; for (char c : n.substr(k + 1)) { int d = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; if (d < 0) return 0; v = v << 4 | unsigned(d); } return v; }
+std::vector<uint8_t> textureBytes(const Game& g, const Wad& w, const std::string& n) {
+    if (uint64_t h = textureHashFromName(n)) if (auto b = g.streamedGnf(h); !b.empty()) return b; int hd = w.find(n, ResType::TexHeader); auto& E = w.entries();
+    for (int k = hd - 1; k >= 0 && k >= hd - 4; --k) if (E[size_t(k)].type == 0x80A1 && E[size_t(k)].name == n) { auto b = w.data(size_t(hd)).sub(0x64, 0x100).copy(); View D = w.data(size_t(k)); b.insert(b.end(), D.p, D.p + D.n); return b; } return {};
+}
 std::optional<Texture> loadTexture(const Game& g, const Wad& w, const std::string& n, uint32_t limit) {
     uint64_t h = textureHashFromName(n); if (h) { std::string pk; uint32_t gone = 0; auto b = g.streamedGnf(h, &pk, limit, &gone); if (!b.empty()) { auto t = decodeGnf(b, gone); t.name = n; t.hash = h; t.source = pk + ".texpack"; return t; } }
     int hd = w.find(n, ResType::TexHeader); if (hd < 0) return {}; int dt = -1; auto& E = w.entries();

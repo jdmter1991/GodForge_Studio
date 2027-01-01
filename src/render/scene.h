@@ -9,10 +9,12 @@ struct WeaponDef { std::string id, label, wad, model; std::vector<std::string> j
 struct CharacterDef { std::string id, label, wad, model; std::vector<WeaponDef> weapons; std::string note; bool neutral = false; /* the original surface is a see-through vision effect: start on a plain grey surface */ };
 /// Verified starting points. Any other model of the game loads through Scene::loadModel without a preset.
 const std::vector<CharacterDef>& characterPresets(); const CharacterDef* findPreset(std::string_view id);
-struct SceneItem { std::string id, label; WeaponDef def; std::shared_ptr<RenderModel> model; Gear gear; bool shown = true; std::vector<std::shared_ptr<RenderModel>> instances; std::vector<int> joints; void applyGear();
-    std::shared_ptr<AnimPackage> anims; std::shared_ptr<Physics> physics; std::string state; float stateTime = 0; std::vector<M44> clean; /* pose before simulation */ std::vector<M44> pose; /* current joint matrices in weapon space */ std::shared_ptr<SkinClip> synced; bool characterSpace = false; /* this clip places the weapon itself, in the character's space */ bool opened = false; /* shield unfolded for an attack or block */ int zero = -1; /* zeroJoint */ std::vector<std::string> states; /* the weapon's own clips, e.g. shield open/close */ };
+struct SceneItem { std::string id, label; WeaponDef def; std::shared_ptr<RenderModel> model; Gear gear; bool shown = true; std::vector<std::shared_ptr<RenderModel>> instances; std::vector<int> joints; /* where it hangs by default */ std::vector<int> at; /* where it hangs now: clips say so frame by frame */ bool named = false; /* the clip names that joint */ void applyGear();
+    std::shared_ptr<AnimPackage> anims; std::shared_ptr<Physics> physics; std::string state; float stateTime = 0; std::vector<M44> clean; /* pose before simulation */ std::vector<M44> pose; /* current joint matrices in weapon space */ std::shared_ptr<SkinClip> synced; bool characterSpace = false; /* this clip places the weapon itself, in the character's space */ bool opened = false; /* shield unfolded for an attack or block */ int zero = -1; /* zeroJoint */ std::map<uint32_t, bool> rest; /* parts shown while no clip says otherwise, e.g. the folded shield */ std::vector<std::string> states; /* the weapon's own clips, e.g. shield open/close */ };
 /// First clip of an act that moves the skeleton (additive layers and channel-only clips are skipped); -1 if none.
 int primaryClip(const Act&);
+/// The weapon an attachment joint belongs to, without the place: "JOMeleeHolster1_JOBack3_0" and "JOMeleeWeapon1" give "JOMelee1". Empty for other joints.
+std::string weaponSlot(const std::string& joint);
 class Scene {
 public:
     Scene(const Game& g, Renderer& r) : game_(g), r_(r) {}
@@ -26,7 +28,9 @@ public:
     void prepareMaterials();
     /// Cloth, hair and fur follow every clip that is played in order. A jump in time starts from a settled state, so the same call sequence gives the same result.
     PhysicsSettings physics;
-private: SceneItem make(const std::string& wad, const std::string& model); const Game& game_; Renderer& r_; std::vector<M44> world_; M44 clipToWorld_; const SkinClip* simClip_ = nullptr; float simTime_ = 0; std::vector<M44> sample(const SkinClip&, float seconds); void simulate(const SkinClip&, float seconds); std::vector<M44> itemWorld(const SceneItem&, const std::vector<M44>& body) const;
+    /// Fingers. Most clips hold one neutral hand and the game lays one of its hand poses over it. Automatic: the weapon grip when the hand holds something, otherwise relaxed (our choice; the game decides in its scripts).
+    enum { HandAuto = -1, HandClip = -2 }; int hands[2] = {HandAuto, HandAuto}; /* left, right; 0...: number in handPoses */ const std::vector<std::string>& handPoses() const { return handNames_; }
+private: SceneItem make(const std::string& wad, const std::string& model); const Game& game_; Renderer& r_; std::vector<M44> world_; M44 clipToWorld_; std::vector<std::string> handNames_; struct Hand { std::vector<size_t> channels; std::vector<std::vector<JointPose>> poses; std::vector<JointPose> neutral; int wrist = -1, grip = -1, relaxed = -1; } hand_[2]; const SkinClip* handClip_ = nullptr; int still_[2] = {}; void findHands(); void poseHands(const SkinClip&, float seconds, AnimPose&); void hang(const SkinClip&, float seconds); void shape(SceneItem&, const SkinClip*, float seconds, std::vector<M44>&) const; const SkinClip* simClip_ = nullptr; float simTime_ = 0, simPart_ = 1; std::vector<M44> sample(const SkinClip&, float seconds); void simulate(const SkinClip&, float seconds); std::vector<M44> itemWorld(const SceneItem&, const std::vector<M44>& body) const;
 };
 }
 namespace gf {

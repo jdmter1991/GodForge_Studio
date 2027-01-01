@@ -98,7 +98,15 @@ AnimPackage::AnimPackage(const Game& g, const std::string& wad, const std::strin
     int e = wadp_->find(anm, ResType::Anim); if (e < 0) throw ParseError(wad + " has no " + anm); d_ = wadp_->data(size_t(e)); if (d_.at<uint32_t>(0) != 0x10000002) throw ParseError("unknown animation package version"); fs::path as = g.wadDir() / (wad + ".as"); if (fs::exists(as)) as_ = std::make_unique<MappedFile>(as); { Skeleton own = sk; while (!own.bones.empty() && own.bones.back().name.rfind("GF_", 0) == 0) own.bones.pop_back(); /* joints added by GodForge */ rig_ = decodeRigLayout(d_, own); } acts_ = parseActs(d_, as_ ? as_->view() : View{});
 }
 View AnimPackage::container(const Act& a) const { if (!a.streamed) return d_; if (!as_) throw ParseError("streamed animation file is missing"); return as_->view(); }
-std::shared_ptr<SkinClip> AnimPackage::clip(const Act& a, const ClipRef& c) const { if (!c.hasSkin) throw ParseError("clip has no skeletal track"); return std::make_shared<SkinClip>(container(a).from(size_t(c.skin))); }
+uint32_t StepTrack::at(float t) const { return values.at(std::min(values.size() - 1, size_t(std::max(0.f, t / frameTime + 1e-3f)))); }
+std::vector<StepTrack> decodeSteps(View d, const ClipRef& c, const ClipState& s) {
+    std::vector<StepTrack> r; if (!s.count || (s.stride != 1 && s.stride != 4)) return r; if (s.count > 256 || !(s.frameTime > 0) || c.block + s.offset > d.n) throw ParseError("implausible step track"); const size_t o = size_t(c.block + s.offset);
+    for (uint32_t i = 0; i < s.count; ++i) { const size_t e = o + 16 * size_t(i); StepTrack t; t.id = d.at<uint32_t>(e); t.frameTime = s.frameTime; const uint32_t n = d.at<uint16_t>(e + 8); const size_t v = e + d.at<uint16_t>(e + 14); if (!n) throw ParseError("empty step track"); d.check(v, size_t(n) * s.stride); for (uint32_t k = 0; k < n; ++k) t.values.push_back(s.stride == 1 ? d.at<uint8_t>(v + k) : d.at<uint32_t>(v + 4 * size_t(k))); r.push_back(std::move(t)); } return r;
+}
+std::shared_ptr<SkinClip> AnimPackage::clip(const Act& a, const ClipRef& c) const {
+    if (!c.hasSkin) throw ParseError("clip has no skeletal track"); const View d = container(a); auto r = std::make_shared<SkinClip>(d.from(size_t(c.skin)));
+    for (auto& s : c.states) if (s.type == 4 || s.type == 8) { const bool hang = s.type == 4; for (auto& t : decodeSteps(d, c, s)) { bool ok = hang ? s.stride == 4 : s.stride == 1 && t.id < rig_.jointCount; if (hang) for (auto v : t.values) ok &= v < rig_.jointCount; if (ok) (hang ? r->attach : r->visible).push_back(std::move(t)); } } return r;
+}
 int AnimPackage::find(std::string_view n) const { std::string q = lower(std::string(n)); for (size_t i = 0; i < acts_.size(); ++i) if (lower(acts_[i].name) == q) return int(i); return -1; }
 std::vector<M44> poseWorld(const Skeleton& sk, const RigLayout& r, const AnimPose& p) {
     std::vector<M44> w(sk.bones.size()); for (size_t i = 0; i < w.size(); ++i) w[i] = sk.bones[i].local; for (size_t i = 0; i < r.animToJoint.size(); ++i) { auto& c = p.channels[i]; w[size_t(r.animToJoint[i])] = compose(c.pos, c.rot, c.scale); }

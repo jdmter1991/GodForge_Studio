@@ -1,21 +1,21 @@
-# Status, 31 December 2026
+# Status, 1 January 2027
 | Area | State |
 |---|---|
 | Kratos, Atreus, Thor, Zeus, young Kratos in the viewport | done |
 | Hair, beard and fur colors | done: compared with their textures for all five characters, Mimir, 23 chest pieces and 10 tunics |
 | Armor and weapon rank selection | done |
-| Animations with synchronized weapons | done; grip poses open |
+| Animations with synchronized weapons | done; hand poses chosen by our own rule |
 | Move data | moves, follow-ups, events, timing done; damage and hit windows blocked |
 | Effects | graph and textures done; parameters blocked |
 | Blender export | done |
 | Jedi Academy export | own-proportions profile runs in NicJK; the others pass file checks only |
 | Lossless package | done, tamper check tested |
-| Levels in the viewport | done for the five tested; lights and effects are not decoded |
+| Levels in the viewport | done for the tested ones, with lights, seasons, haze, sky and decals; no particles |
 | Level export (GLB) | done; opened in Blender 4.1 |
 | Cloth, hair and fur physics | done; see PHYSICS.md for what is original and what is ours |
 
 ## Tests
-`unit`: 330 checks on synthetic data. `game`: 96 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
+`unit`: 443 checks on synthetic data. `game`: 100 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
 
 ## Visual checks
 Kept locally in `evidence/`, which git ignores because the images show game assets.

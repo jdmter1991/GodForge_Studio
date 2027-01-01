@@ -35,6 +35,7 @@ std::string disassembleShader(View b) { ComPtr<ID3DBlob> o; if (FAILED(D3DDisass
 uint32_t materialTextureBase(const ShaderInfo& s) {
     if (auto it = s.cbTextureBase.find("ConstBuf__materialData"); it != s.cbTextureBase.end()) return it->second;
     if (auto it = s.cbTextureBase.find("ConstBuf__viewData"); it != s.cbTextureBase.end()) return it->second + 3;
+    if (s.outputs.size() >= 3) return 11; // solid surfaces and decals: every shader that states its base says 11
     uint32_t lowest = ~0u; for (auto& b : s.bindings) if (b.kind == D3D_SIT_TEXTURE && b.name.rfind("resourceTables__materialData.", 0) == 0) lowest = std::min(lowest, b.slot);
     if (lowest == ~0u) return ~0u; for (uint32_t base : {41u, 27u, 11u}) if (lowest >= base) return base; return ~0u;
 }

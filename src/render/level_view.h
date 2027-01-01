@@ -2,23 +2,24 @@
 // A game level in the viewport: static meshes with their placements, plus the separately modelled objects placed in it.
 #include "render/renderer.h"
 #include "resources/level.h"
+#include "render/scene_light.h"
 #include "index/index.h"
 namespace gf {
 /// Meaning of the draw flags, read off the authored names (…_noshadow, …_shadowproxy, …_reflect_proxy); see docs/LEVELS.md.
 constexpr uint32_t kDrawMainView = 0x80, kDrawShadow = 0x100, kDrawReflection = 0x08;
-struct LevelLayer { std::string name; bool shown = true; size_t placements = 0; };
+struct LevelLayer { std::string name; bool shown = true; size_t placements = 0; Season season = Season::Any; };
 class LevelView {
 public:
     /// The index tells where materials live that a level only refers to; without it those stay grey.
     LevelView(const Game& g, Renderer& r, const Index* index = nullptr) : game_(g), r_(r), index_(index) {}
     /// Adds a level. Several can be shown together: neighbouring archives share one world space.
-    void load(const std::string& wad, const std::function<void(const std::string&)>& progress = {}, const std::atomic<bool>* cancel = nullptr);
+    void load(const std::string& wad, const std::function<void(const std::string&)>& progress = {}, const std::atomic<bool>* cancel = nullptr, bool backdrop = false); /* backdrop: sky and distant scenery, not something to look around in */ void showSeason(Season);
     /// Chooses detail levels for a camera position like the game does (distance ranges in metres times `scale`). scale 0: finest detail everywhere.
     /// With `viewProj`, placements outside the picture are left out, except close ones that can throw a shadow into it.
     void select(V3 eye, float scale = 1, const M44* viewProj = nullptr); std::vector<std::shared_ptr<RenderModel>> drawList() const; void frame(Camera&) const; /// Named places to jump to (chests, doors, encounters, ...).
     std::vector<std::pair<std::string, V3>> places; static void lookFrom(Camera&, V3 eye, float yaw);
     struct Entry { std::shared_ptr<StaticMesh> mesh; std::shared_ptr<RenderModel> model; std::vector<int> layer; /* per draw */ std::vector<std::vector<M44>> buckets; };
-    std::vector<std::string> wads; std::vector<Entry> entries; std::vector<LevelLayer> layers; bool showObjects = true; struct Placed { std::shared_ptr<RenderModel> model; std::vector<std::pair<M44, int>> at; float radius = 0; /* about its own origin */ }; std::vector<Placed> objects;
+    std::vector<std::string> wads; std::vector<Entry> entries; std::vector<LevelLayer> layers; bool showObjects = true; struct Placed { std::shared_ptr<RenderModel> model; std::vector<std::pair<M44, int>> at; float radius = 0; /* about its own origin */ }; std::vector<Placed> objects; struct Decal { ProjectedDecal box; int layer = 0; }; std::vector<Decal> decals; std::vector<ProjectedDecal> shownDecals; std::vector<SnowFeed> shownSnow; /* set by select */
     std::vector<std::string> problems; size_t placements = 0, triangles = 0, scripted = 0, lights = 0; V3 lo, hi; // box around the bulk of the visible placements
 private: const Game& game_; Renderer& r_; const Index* index_;
 };

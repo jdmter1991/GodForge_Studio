@@ -35,11 +35,34 @@ With the placement matrix every vertex lies inside the stored bounding sphere. T
 - If both the placement and the joint are more than 60 m from the origin, the joint is ignored. This fits the falling debris it was made for; the file does not say so.
 - For up to nine attach IDs per level more than one owner fits.
 
-## Substitutes
-Walk-through snow reads a height map that the running game draws. GodForge supplies an even one: white, mapped from above at 1/64 per metre. The objects that would draw the original map (`crt_deep_snow_initial_height` and `_max_height`) are recognized but not used.
+## Light and weather
+Light comes from the level and its region's archives (`for075_lighting`, `for075_lights`, ...). Seasons are separate state objects: `fogcubes`, `snowcubes`, `stormfx`.
+
+| Record | Content |
+|---|---|
+| 0x35, class 0x37 | light: 0 spot, 1 point, 2 sun, 3 fill |
+| 0x35, class 0x3A | probe volume `GIV_*`: spherical harmonics in four volume textures, index volume with cells of 4 m, priority +0x7C, metres per voxel +0x80 |
+| 0x18 | zone settings by class: 0x28 sky light, 0x29 shadow splits, 0x2A ambient shadows, 0x2B exposure, 0x2C color table, 0x31 haze, 0x32 mist |
+| type 5, group 1 | projected decal `DCL_*`: unit cube at +0x18 projected along Y, fade angle +0x78, strength +0x84 |
+
+**Haze** (0x140410A40): falloff = (e^(5 VerticalFalloff) - 1) x 0.006783654913, density = (e^(9 DensityMultiplier) - 1) x 0.000178064685.
+
+**Mist** (`volumetric_fog_*_cs`, 0x1404D9220): density as stored, full below `VerticalRelativePosition` **measured from the camera's height**, thinning with e^(-VerticalFalloff x height) above it, faded in between one and two start distances. Ambient light at each point is the probes' first coefficient x 0.282. GodForge sums 16 points along the view.
+
+**Deep snow.** Eight levels draw the snow's height from above into a texture; GodForge runs the same shaders once, without footprints.
+
+Inferred:
+- Which zone applies: by area number in the name, the plain one last.
+- Far scenery (`for000_sky`) hangs below the real ground where the probes are black, so it is lit by the sky alone.
+- The mist's forward scatter (0.6) and its sunlight; the moving of probe lookups off the surface.
+- Surfaces whose only texture is `TX_grid_*` are placeholders; they are in a layer of their own, off at first.
+
+**Against the game.** House area in winter: haze depth and layering agree. The game is bluer (sunlit snow red/blue 0.43, here 0.65), and its haze is less violet. The cause is not known; drifting snow and mist particles, which are not drawn, are one candidate.
+
+Not drawn: particles, lamp shadows, local reflection probes, mist in front of transparent surfaces, water waves, footprints. Neighboring areas are not loaded, so the edge of a level looks cut off.
 
 ## Not decoded
-Lights (type 1/0x35, 300 bytes), instance flags at +0x64, object kind 4, some mesh-decal outputs.
+Instance flags at +0x64, object kind 4, some mesh-decal outputs.
 
 ## Export
 `export-level` writes one GLB: a group per layer, a node per placement, meshes shared between placements, finest detail. Each material is baked by its original shader. Repeating textures stay repeating; when a mesh spans several tiles, up to eight go into one image. Painted blends become the most common mix plus vertex colors measured from the original shader. Use `--radius` with `--near x,y,z` for part of a level; the Kratos house with 25 m around it is 3.2 million triangles and 260 MB.
