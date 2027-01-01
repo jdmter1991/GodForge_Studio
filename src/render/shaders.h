@@ -172,10 +172,10 @@ inline const char* kGradePs = R"(Texture2D H:register(t0);Texture2D<float> Lm:re
 cbuffer C:register(b0){float4 ex;/* fixed EV, range, bias, extra */float4 tone;/* contrast, shoulder, crosstalk, has LUT */float4 wb[3];};
 float3 toS(float3 c){return c<.0031308?c*12.92:1.055*pow(max(c,1e-6),1/2.4)-.055;}
 // The order and the formulas are the game's (posteffectscombined_fullres and the code that fills its constants): exposure, white balance,
-// color table addressed in ARRI LogC, then the power curve of T. Lottes (GDC 2016) with middle grey .18 and white 16.
+// color table addressed in ARRI LogC, then the power curve of T. Lottes (GDC 2016) with middle grey .18 and white 16; values up to middle grey stay as they are.
 float3 toLog(float3 x){return x>.010591?.247190*log10(5.555556*x+.052272)+.385537:5.367655*x+.092809;}
 float3 toLin(float3 y){return y>.149658?(pow(10,(y-.385537)/.247190)-.052272)*.18:(y-.092809)*.186301;}
-float3 curve(float3 x){float a=tone.x,s=tone.y,hi=16,mid=.18;float ma=pow(mid,a),ms=pow(mid,s),ha=pow(hi,a),hs=pow(hi,s);float c=(hs*ma-ha*ms*mid)/((hs-ms)*mid),b=(ma-mid*c)/(ms*mid);x=min(max(x,1e-9),hi);return pow(x,a)/(pow(x,s)*b+c);}
+float3 curve(float3 x){float a=tone.x,s=tone.y,hi=16,mid=.18;float ma=pow(mid,a),ms=pow(mid,s),ha=pow(hi,a),hs=pow(hi,s);float c=(hs*ma-ha*ms*mid)/((hs-ms)*mid),b=(ma-mid*c)/(ms*mid);float3 y=min(max(x,1e-9),hi);return x>mid?pow(y,a)/(pow(y,s)*b+c):x;}
 float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{float3 c=H.Load(int3(p.xy,0)).rgb;float want=-2.473931-Lm.SampleLevel(s,float2(.5,.5),16)+ex.z,ev=clamp(want,ex.x-ex.y*.5,ex.x+ex.y*.5);c*=exp2(ev+ex.w);c=max(float3(dot(wb[0].xyz,c),dot(wb[1].xyz,c),dot(wb[2].xyz,c)),0);
  if(tone.w>0)c=max(toLin(Lut.SampleLevel(s,toLog(c)*31./32+.5/32,0).rgb),0);
  float pk=max(max(c.r,max(c.g,c.b)),1e-6);float3 each=curve(c),whole=c/pk*curve(pk).x;return float4(toS(saturate(lerp(whole,each,tone.z))),1);}

@@ -57,7 +57,11 @@ Inferred:
 - The mist's forward scatter (0.6) and its sunlight; the moving of probe lookups off the surface.
 - Surfaces whose only texture is `TX_grid_*` are placeholders; they are in a layer of their own, off at first.
 
-**Against the game.** House area in winter: haze depth and layering agree. The game is bluer (sunlit snow red/blue 0.43, here 0.65), and its haze is less violet. The cause is not known; drifting snow and mist particles, which are not drawn, are one candidate.
+**White balance** (0x1409D4170, 0x1409D42D0, 0x1409D3530): T. Helland's temperature approximation as linear light, adapted to D65 with the Bradford matrix. The program multiplies row vectors by that matrix as stored for column vectors, so it is applied transposed; the brightness is not renormalized. At 3200 K white becomes 0.58, 1.08, 1.58, and violet turns blue. The tone curve starts at middle grey (.18); darker values pass unchanged.
+
+**Sky light.** The record of a sky cube (0x8021) ends with 18 sets of 12 floats (red, green, blue x 4 spherical harmonics) from 0x164: full, top, top with bounce, each plain, clamped and geometric, then the same for diffuse light. Surfaces use set 7, top with bounce (0x284).
+
+**Against the game.** House area in winter, colors before the tone curve, red and blue relative to green: sunlit snow 1.00/0.91, shaded snow 0.99/1.04, haze 1.25/1.35 in the game; GodForge gives the same within about 5%.
 
 Not drawn: particles, lamp shadows, local reflection probes, mist in front of transparent surfaces, water waves, footprints. Neighboring areas are not loaded, so the edge of a level looks cut off.
 
