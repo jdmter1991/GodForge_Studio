@@ -8,6 +8,7 @@ struct Mip { uint32_t w, h; size_t offset, rowPitch, size; };
 struct Texture {
     std::string name, source; uint64_t hash = 0; uint32_t width = 0, height = 0; DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN; uint32_t gnfFormat = 0, gnfNumType = 0;
     std::array<uint8_t, 4> swizzle{4, 5, 6, 7}; // GNF destination select: 0=0 1=1 4..7=RGBA
+    uint32_t pages = 0, columns = 0; V2 cell{1, 1}; // several pictures in one texture: how many, per row, size of one (0 pages: a single picture)
     std::vector<Mip> mips; std::vector<uint8_t> pixels; // linear (detiled), original block compression preserved
 };
 Texture decodeGnf(View gnf, uint32_t missingMips = 0, uint32_t layers = 1, uint32_t layer = 0); // missingMips: largest mips left out of the data

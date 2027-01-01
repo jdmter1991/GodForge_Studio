@@ -53,6 +53,7 @@ std::string lower(std::string s);
 std::string safeName(std::string s);
 std::string utf8(const fs::path&);
 void writeFile(const fs::path&, const void*, size_t);
+inline float halfToFloat(uint16_t h) { uint32_t s = uint32_t(h & 0x8000) << 16, e = (h >> 10) & 31, m = h & 1023; if (!e) return (s ? -1.f : 1.f) * float(m) * std::ldexp(1.f, -24); return std::bit_cast<float>(s | ((e == 31 ? 255u : e + 112u) << 23) | (m << 13)); }
 struct V2 { float x = 0, y = 0; };
 struct V3 { float x = 0, y = 0, z = 0; };
 struct V4 { float x = 0, y = 0, z = 0, w = 0; };

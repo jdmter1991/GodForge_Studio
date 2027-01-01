@@ -1,15 +1,16 @@
 # Known limitations
-- Effect parameters and damage or hit-window fields are not decoded; see EFFECT_FORMATS.md and COMBAT_DATA.md.
+- Damage and hit-window fields are not decoded; see COMBAT_DATA.md. Some effect settings have no known meaning; see EFFECT_FORMATS.md.
 - Characters stand in studio light, calculated as in the game. Comparison with the running game covers Kratos and Atreus in the winter house area only.
 - Cloth uses the game's grids and settings with GodForge's own formulas; hair and fur motion is entirely ours. Cloth was compared with the game's baked cutscenes, not with the running game. Fast moves can stretch it briefly, and it does not collide with weapons. See PHYSICS.md.
 - In Jedi Academy, cloth and hair move only with the original-rig profile (608 bones for Kratos), which has not been tested in a running engine. The other profiles keep them rigid.
 - Pose drivers (muscle and corrective shapes) are preserved, not evaluated.
 - Hand poses are chosen by a rule of our own, since the game picks them at run time; Thor's hammer is not attached; transparent eye layers are not drawn.
 - Helheim Zeus and young Kratos have no original color texture.
-- JA: see the unchecked items in JA_EXPORT.md and NICJK_COMPATIBILITY.md. A character with GOW clips and 1024 textures is about 75 MB.
+- JA: see the unchecked items in JA_EXPORT.md and NICJK_COMPATIBILITY.md. A character with GOW clips and 1024 textures is about 75 MB; the default is full size, which is several times larger.
 - Reading the game from a slow disk dominates: a full Kratos package took over three minutes and about 1.3 GB.
-- Levels: particles, shadows of point lamps, local reflection probes and water waves are not drawn. See LEVELS.md.
+- Levels: shadows of point lamps, local reflection probes and water waves are not drawn; of the particle effects, small meshes, ribbons and a few other kinds are missing. See LEVELS.md and EFFECT_FORMATS.md.
 - Levels: deep snow shows without footprints.
 - Levels: scripts choose between story versions of an object. GodForge hides the later one by its name (`_post` next to `_pre`); every version can be switched by hand.
-- Level export: surfaces that mix layers by painted vertex values keep the most common mix as texture and carry the rest as vertex colors, so moss or snow edges are softer than in the viewport. Emissive maps are not exported.
+- Level export: surfaces that mix layers by painted vertex values carry two of the mixes as textures and the rest as vertex colors. Moss and snow edges are softer than in the viewport, and where two ground pieces meet, a straight edge between mud and snow can show.
+- Level export at full size is large: 8 m around the house in winter take about 2 GB. Files over 4 GB are refused. Materials that do not repeat are limited to 4096 pixels; the export says how many.
 - Only build GoW-4757534 was tested. Ragnarok is not supported.

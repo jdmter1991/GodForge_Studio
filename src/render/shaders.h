@@ -165,17 +165,50 @@ inline const char* kJoinPs = R"(Texture2D K:register(t0);Texture2D I:register(t1
 float3 aces(float3 x){return saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14));} float3 toS(float3 c){return c<.0031308?c*12.92:1.055*pow(max(c,1e-6),1/2.4)-.055;}
 float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{int3 q=int3(p.xy,0);float4 c=K.Load(q),i=I.Load(q);if(i.w==0)return c;c.rgb+=i.rgb*A.Load(q).rgb;if(k.y>0)c.rgb=toS(aces(c.rgb*k.x));return c;}
 )";
+/// The mist as the game computes it (volumetric_fog_density_cs, _lighting_cs, _integrate_cs): cells in front of the camera, deeper with the distance.
+/// Every cell gathers the sun, the lamps and the probes evenly from all sides; then each row is summed from front to back. Densities count in halvings.
+inline const char* kFogCs = R"(
+cbuffer Fv:register(b2){float4x4 invV;float4 ray;/* half width, half height, metres per unit, absorption */float4 jit;float4 grid;/* middle of the particle grid, in use */};
+Texture3D<float> PcS:register(t31);Texture3D<float> PcD:register(t32);RWTexture3D<float4> Fog:register(u0);RWTexture3D<float4> Lit3:register(u1);RWTexture3D<float4> Dir3:register(u2);
+static const float3 kN=float3(240,135,128);
+float zAt(float s){return (exp2(5*s/kN.z)-1)*ray.z;}
+float pg(Texture3D<float> t,int3 i){return all(i>=0)&&all(i<128)?t.Load(int4(i,0)):0;}
+float added(Texture3D<float> t,float3 w){float3 p=(w-grid.xyz)/32;p=abs(p)<.25?p:.5*p+.125*sign(p);p=p*(127/256.)+.5;if(any(abs(p-.5)>.5))return 0;p=p*128-.5;int3 i=floor(p);p-=i;
+ float a=lerp(lerp(lerp(pg(t,i),pg(t,i+int3(1,0,0)),p.x),lerp(pg(t,i+int3(0,1,0)),pg(t,i+int3(1,1,0)),p.x),p.y),lerp(lerp(pg(t,i+int3(0,0,1)),pg(t,i+int3(1,0,1)),p.x),lerp(pg(t,i+int3(0,1,1)),pg(t,i+1),p.x),p.y),p.z);return saturate(a-1)*2048;}
+float one(Texture2D<float> t,float4x4 m,float3 w,out bool inside){float4 p=mul(float4(w,1),m);inside=all(abs(p.xy)<.97)&&p.z>0&&p.z<1;return t.SampleCmpLevelZero(sc,p.xy*float2(.5,-.5)+.5,p.z-.0004);}
+float sunAt(float3 w){if(!mode.y)return 1;bool q;float s=one(Sh,casc[0],w,q);if(q)return s;s=one(Sh1,casc[1],w,q);if(q)return s;s=one(Sh2,casc[2],w,q);return q?s:1;}
+float lampAt(int i,float3 w){SM m=Lsh[i];float4 p=w.x*m.r[0]+w.y*m.r[1]+w.z*m.r[2]+m.r[3];if(p.w<=0||any(abs(p.xy)>p.w))return 1;float2 u=clamp(((p.xy/p.w)*float2(.5,-.5)+.5)*m.tile.xy+m.tile.zw,m.tile.zw+.5/4096,m.tile.zw+m.tile.xy-.5/4096);return LampD.SampleCmpLevelZero(sc,u,saturate(p.z/p.w-m.k.y));}
+[numthreads(8,8,1)]void fog(uint3 id:SV_DispatchThreadID){if(any(id.xy>=uint2(240,135)))return;float2 n=(id.xy+jit.xy)/kN.xy*float2(2,-2)+float2(-1,1);float3 v=float3(n*ray.xy,-1);float vl=length(v);float3 wd=mul(v,(float3x3)invV);
+ uint near_[32];uint cnt_=0;[loop]for(int a=0;a<cnt.x&&cnt_<32;a++){SL l=Ls[a];if(l.type==3||l.falloff<=0)continue;float3 q=l.pos-eye.xyz;float t=max(dot(q,wd)/(vl*vl),0),rg=pow(l.falloff,-.25);q-=wd*t;if(dot(q,q)<rg*rg)near_[cnt_++]=a;}
+ float3 sum=0,sky=envSH[0].rgb*.282095*envT.rgb;float depth=0,z0=0;
+ [loop]for(uint k=0;k<128;k++){float z1=zAt(k+1),z=zAt(k+jit.z);float3 w=eye.xyz+wd*z;
+  float m=volA.w*min(1,exp(volP.x*(volP.w-w.y))),f=saturate(z*vl/max(volP.y,1e-3)-1);float s=m*f*1.442695,ab=ray.w*min(1,exp(volP.x*(volP.w-w.y)))*f*1.442695;if(grid.w>0){s+=added(PcS,w);ab+=added(PcD,w);}
+  float4 c0,c1,c2,c3;float3 L=sky*envR.z;if(probes(w,0,c0,c1,c2,c3))L=max(c0.rgb,0)*.282095+sky*saturate(c0.a*.282095);float3 D=0;const float3 lum=float3(.299,.587,.114);
+  if(sunC.w>0){float3 c=sunC.rgb*(sunAt(w)*.0795775);L+=c;D+=sunD.xyz*dot(c,lum);}
+  [loop]for(uint j=0;j<cnt_;j++){SL l=Ls[near_[j]];float3 q=l.pos-w;float d2=dot(q,q),win=saturate(1-d2*d2*l.falloff);if(win<=0)continue;q*=rsqrt(max(d2,1e-8));float t=1;if(l.type==0){t=saturate((saturate(dot(l.dir,q))-l.outer)*l.rcp);t*=t*(3-2*t);if(t<=0)continue;}
+   float3 c=l.color*(6.283185*(1-1/sqrt(l.r2/max(d2-l.r2,.001)+1))*win*win*t*.0795775);if(l.shadow>=0)c*=lampAt(l.shadow,w);L+=c;D+=q*dot(c,lum);}
+  float dz=z1-z0,od=(s+ab)*dz;sum+=exp2(-depth)*L*volA.rgb*(s/max(s+ab,1e-6)*(1-exp2(-od)));depth+=od;z0=z1;
+  Fog[uint3(id.xy,k)]=float4(min(sum,60000),min(depth,1000));Lit3[uint3(id.xy,k)]=float4(min(L,60000),1);Dir3[uint3(id.xy,k)]=float4(D/max(dot(L,lum),1e-6),1);}}
+)";
 /// Haze between the eye and the surface, over surfaces and sky alike: rgb added, alpha is what stays of the light behind.
 inline const char* kSceneFogPs = R"(
+Texture3D FogV:register(t31);static const float3 kCells=float3(240,135,128);
 float rise(float x){return abs(x)>.01?(1-exp(-x))/x:1;}
 float4 main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{float d=D0.Load(int3(pos.xy,0));float3 v=worldAt(uv,min(d,.99999))-eye.xyz;float len=d>=1?fogP.z:length(v);v=normalize(v);
  float3 add=0;float T=1;
- if(volA.w>0){/* the game's density: capped below the reference height, faded in over one more start distance; light from the sun and the probes is gathered along the way */float far=min(len,volP.z),st=max(volP.y,1e-3);float g=.6,mu=dot(v,sunD.xyz),ph=(1-g*g)/(12.566*pow(max(1+g*g-2*g*mu,1e-3),1.5));float3 sky=envSH[0].rgb*.282095*envT.rgb;float4 c0,c1,c2,c3;
-  [loop]for(int i=0;i<16;++i){float q=(i+.5)/16;float t=far*q*q,k=volA.w*min(1,exp(volP.x*(volP.w-(eye.y+v.y*t))))*saturate(t/st-1)*far*2*q/16;if(k<=0)continue;float3 w=eye.xyz+v*t,amb=sky*envR.z;if(probes(w,0,c0,c1,c2,c3))amb=c0.rgb*.282095+sky*saturate(c0.a*.282095);float a=exp(-k);add+=T*(1-a)*volA.rgb*(amb+sunC.rgb*ph*sunShadow(w,0));T*=a;}}
- if(fogP.y>0){float k=rise(v.y*len*fogC.w)*fogD.w*fogP.y*max(len-fogP.x,0),t=min(exp(-k),1);add+=T*(fogC.rgb+fogL.rgb*pow(saturate(dot(v,fogD.xyz)),max(fogL.w,1e-3)))*(1-t);T*=t;}
+ /* the mist cells, looked up where this pixel's surface is */ float vz=d>=1?1e5:viewZ(uv,d);float4 m=FogV.SampleLevel(ls,float3(uv,saturate(.2*log2(1+abs(vz)*31/volP.z)))*((kCells-1)/kCells)+.5/kCells,0);if(volP.z>0){add=m.rgb;T=min(exp2(-m.a),1);}
+ if(fogP.y>0){float k=rise(v.y*len*fogC.w)*fogD.w*fogP.y*max(len-fogP.x,0),t=min(exp2(-k),1);add+=T*(fogC.rgb+fogL.rgb*pow(saturate(dot(v,fogD.xyz)),max(fogL.w,1e-3)))*(1-t);T*=t;}
  return float4(add,T);}
 )";
 inline const char* kLumaPs = R"(Texture2D H:register(t0);SamplerState s:register(s1);float main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{return log2(max(dot(H.SampleLevel(s,uv,0).rgb,float3(.2126,.7152,.0722)),1e-4));})";
+// Water drops and heat bend the picture behind them (the InputRefraction part of posteffectscombined_fullres): offsets and depths are summed per pixel,
+// z counts the drops as -1 on every other pixel. The longest of four bends that does not fetch something in front of the drop is used. The game shifts
+// the four steps by a noise picture over time; here four even shifts are averaged.
+inline const char* kBendPs = R"(Texture2D H:register(t0);Texture2D B:register(t1);Texture2D<float> Z:register(t2);SamplerState s:register(s1);
+bool behind(float2 uv,float d){uint w,h;Z.GetDimensions(w,h);int2 p=clamp(int2(uv*float2(w,h)),0,int2(w,h)-1);return Z.Load(int3(p,0))>=d;}
+float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{float4 b=B.Load(int3(p.xy,0));float2 o=b.xy*float2(1,-1);if(dot(o,o)==0)return float4(H.Load(int3(p.xy,0)).rgb,1);
+ int2 q=int2(p.xy);uint w,h;B.GetDimensions(w,h);float n=0;for(int k=0;k<4;++k)n=min(n,B.Load(int3(min(q+int2(k&1,k>>1),int2(w,h)-1),0)).z);float d=b.w/max(-n,1);float3 c=0;
+ for(int j=0;j<4;++j){float r=(j+.5)/16,a=0;for(int i=3;i>=0;--i){float f=i*.25+r;if(behind(uv+o*f,d)){a=f;break;}}c+=H.SampleLevel(s,uv+o*a,0).rgb*.25;}return float4(c,1);})";
 // The game's bloom (posteffectscombined_halfres, bloom_cs and 0x1404135D0, which fills their constants). Bright places are picked from
 // the exposed picture at a quarter of its size, each group of four weighted by 1/(1+brightest) so that single sparks do not flicker; a narrow
 // blur runs at that size, a wide one at half of it. The blur radii are in pixels of a 1920x1080 picture.

@@ -5,7 +5,6 @@ namespace gf {
 namespace {
 constexpr float kHalfSqrt2 = 0.70710678f;
 float bitsToFloat(uint64_t v) { return std::bit_cast<float>(uint32_t(v)); }
-float halfToFloat(uint16_t h) { uint32_t s = uint32_t(h & 0x8000) << 16, e = (h >> 10) & 31, m = h & 1023; if (!e) return (s ? -1.f : 1.f) * float(m) * std::ldexp(1.f, -24); return std::bit_cast<float>(s | ((e == 31 ? 255u : e + 112u) << 23) | (m << 13)); }
 /// Big-endian bit field of up to 32 bits.
 uint32_t field(View b, size_t bit, uint32_t n) { if (!n) return 0; if (n > 32) throw ParseError("bit field too wide"); uint64_t v = 0; size_t o = bit >> 3, e = (bit + n + 7) >> 3; b.check(o, e - o); for (size_t i = o; i < e; ++i) v = v << 8 | b.p[i]; return uint32_t(v >> (e * 8 - bit - n)) & uint32_t(n == 32 ? ~0u : (1u << n) - 1); }
 /// 32-bit component c of a raw n-component value, stored as one big-endian integer (last component first).

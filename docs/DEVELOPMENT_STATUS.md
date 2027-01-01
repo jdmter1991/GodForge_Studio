@@ -10,7 +10,7 @@
 | Blender export | done |
 | Jedi Academy export | own-proportions profile runs in NicJK; the others pass file checks only |
 | Lossless package | done, tamper check tested |
-| Levels in the viewport | done for the tested ones, with lights, seasons, haze, sky and decals; no particles |
+| Levels in the viewport | done for the tested ones, with lights, seasons, haze, sky, decals, mist and most particles |
 | Level export (GLB) | done; opened in Blender 4.1 |
 | Cloth, hair and fur physics | done; see PHYSICS.md for what is original and what is ours |
 

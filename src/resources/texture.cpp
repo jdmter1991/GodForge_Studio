@@ -63,15 +63,17 @@ Texture decodeGnf(View g, uint32_t missing, uint32_t layers, uint32_t layer) {
     }
     if (t.mips.empty()) throw ParseError("GNF contains no complete mip"); return t;
 }
+/// Behind the picture's description a texture can tell that it holds several pictures in rows.
+static void readSheet(View header, Texture& t) { const uint32_t o = header.at<uint32_t>(0x60); if (o < 0x164 || size_t(o) + 0x14 > header.n) return; const uint32_t n = header.at<uint32_t>(o + 4), c = header.at<uint32_t>(o + 8); const V2 s{header.at<float>(o + 12), header.at<float>(o + 16)}; if (n < 2 || n > 4096 || !c || c > n || !(s.x > 0 && s.x <= 1 && s.y > 0 && s.y <= 1)) return; t.pages = n; t.columns = c; t.cell = s; }
 uint64_t textureHashFromName(std::string_view n) { auto k = n.rfind('_'); if (k == n.npos || n.size() - k - 1 != 16) return 0; uint64_t v = 0; for (char c : n.substr(k + 1)) { int d = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; if (d < 0) return 0; v = v << 4 | unsigned(d); } return v; }
 std::vector<uint8_t> textureBytes(const Game& g, const Wad& w, const std::string& n) {
     if (uint64_t h = textureHashFromName(n)) if (auto b = g.streamedGnf(h); !b.empty()) return b; int hd = w.find(n, ResType::TexHeader); auto& E = w.entries();
     for (int k = hd - 1; k >= 0 && k >= hd - 4; --k) if (E[size_t(k)].type == 0x80A1 && E[size_t(k)].name == n) { auto b = w.data(size_t(hd)).sub(0x64, 0x100).copy(); View D = w.data(size_t(k)); b.insert(b.end(), D.p, D.p + D.n); return b; } return {};
 }
 std::optional<Texture> loadTexture(const Game& g, const Wad& w, const std::string& n, uint32_t limit) {
-    uint64_t h = textureHashFromName(n); if (h) { std::string pk; uint32_t gone = 0; auto b = g.streamedGnf(h, &pk, limit, &gone); if (!b.empty()) { auto t = decodeGnf(b, gone); t.name = n; t.hash = h; t.source = pk + ".texpack"; return t; } }
+    uint64_t h = textureHashFromName(n); if (h) { std::string pk; uint32_t gone = 0; auto b = g.streamedGnf(h, &pk, limit, &gone); if (!b.empty()) { auto t = decodeGnf(b, gone); if (int hd = w.find(n, ResType::TexHeader); hd >= 0) readSheet(w.data(size_t(hd)), t); t.name = n; t.hash = h; t.source = pk + ".texpack"; return t; } }
     int hd = w.find(n, ResType::TexHeader); if (hd < 0) return {}; int dt = -1; auto& E = w.entries();
     for (int k = hd - 1; k >= 0 && k >= hd - 4; --k) if (E[k].type == 0x80A1 && E[k].name == n) { dt = k; break; }
-    if (dt < 0) return {}; View H = w.data(size_t(hd)), D = w.data(size_t(dt)); auto gnf = H.sub(0x64, 0x100).copy(); gnf.insert(gnf.end(), D.p, D.p + D.n); auto t = decodeGnf(gnf); t.name = n; t.hash = h; t.source = w.name() + ".wad"; return t;
+    if (dt < 0) return {}; View H = w.data(size_t(hd)), D = w.data(size_t(dt)); auto gnf = H.sub(0x64, 0x100).copy(); gnf.insert(gnf.end(), D.p, D.p + D.n); auto t = decodeGnf(gnf); readSheet(H, t); t.name = n; t.hash = h; t.source = w.name() + ".wad"; return t;
 }
 }

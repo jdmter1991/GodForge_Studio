@@ -33,6 +33,7 @@ std::string disassembleShader(View b) { ComPtr<ID3DBlob> o; if (FAILED(D3DDisass
 // The compiler only reports StartTexture on constant buffers it kept. Order of evidence: materialData; viewData (its three textures precede the
 // material's); otherwise the engine's three table layouts, which start the material at register 11, 27 or 41 (verified on every shader that reports one).
 uint32_t materialTextureBase(const ShaderInfo& s) {
+    for (auto& b : s.bindings) if (b.name == "resourceTables__passData.systemData") return 58; // particles
     if (auto it = s.cbTextureBase.find("ConstBuf__materialData"); it != s.cbTextureBase.end()) return it->second;
     if (auto it = s.cbTextureBase.find("ConstBuf__viewData"); it != s.cbTextureBase.end()) return it->second + 3;
     if (s.outputs.size() >= 3) return 11; // solid surfaces and decals: every shader that states its base says 11

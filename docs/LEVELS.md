@@ -42,19 +42,19 @@ Light comes from the level and its region's archives (`for075_lighting`, `for075
 |---|---|
 | 0x35, class 0x37 | light: 0 spot, 1 point, 2 sun, 3 fill |
 | 0x35, class 0x3A | probe volume `GIV_*`: spherical harmonics in four volume textures, index volume with cells of 4 m, priority +0x7C, metres per voxel +0x80 |
-| 0x18 | zone settings by class: 0x28 sky light, 0x29 shadow splits, 0x2A ambient shadows, 0x2B exposure, 0x2C color table, 0x31 haze, 0x32 mist |
+| 0x18 | zone settings by class: 0x28 sky light, 0x29 shadow splits, 0x2A ambient shadows, 0x2B exposure, 0x2C color table, 0x31 haze, 0x32 mist, 0x76 wind (direction as three half floats +0x48, strength +0x50, gusts +0x58) |
 | type 5, group 1 | projected decal `DCL_*`: unit cube at +0x18 projected along Y, fade angle +0x78, strength +0x84 |
 
-**Haze** (0x140410A40): falloff = (e^(5 VerticalFalloff) - 1) x 0.006783654913, density = (e^(9 DensityMultiplier) - 1) x 0.000178064685.
+**Haze** (0x140410A40): falloff = (e^(5 VerticalFalloff) - 1) x 0.006783654913, density = (e^(9 DensityMultiplier) - 1) x 0.000178064685. Densities count in halvings: what remains is 2^(-density).
 
-**Mist** (`volumetric_fog_*_cs`, 0x1404D9220): density as stored, full below `VerticalRelativePosition` **measured from the camera's height**, thinning with e^(-VerticalFalloff x height) above it, faded in between one and two start distances. Ambient light at each point is the probes' first coefficient x 0.282. GodForge sums 16 points along the view.
+**Mist** (`volumetric_fog_*_cs`, 0x1404D9220): density as stored, full below `VerticalRelativePosition` **measured from the camera's height**, thinning with e^(-VerticalFalloff x height) above it, faded in between one and two start distances. The air in front of the camera is cut into 240 x 135 x 128 cells, slice = 0.2 log2(1 + 31 distance / reach). Each cell scatters with its density and absorbs with DensityOpacity; sun, lamps and the probes' first coefficient x 0.282 light it evenly from all sides (1 / 4 pi). Rows are summed from front to back. Transparent surfaces and particles read the same cells.
 
 **Deep snow.** Eight levels draw the snow's height from above into a texture; GodForge runs the same shaders once, without footprints.
 
 Inferred:
 - Which zone applies: by area number in the name, the plain one last.
 - Far scenery (`for000_sky`) hangs below the real ground where the probes are black, so it is lit by the sky alone.
-- The mist's forward scatter (0.6) and its sunlight; the moving of probe lookups off the surface.
+- The moving of probe lookups off the surface.
 - Surfaces whose only texture is `TX_grid_*` are placeholders; they are in a layer of their own, off at first.
 
 **White balance** (0x1409D4170, 0x1409D42D0, 0x1409D3530): T. Helland's temperature approximation as linear light, adapted to D65 with the Bradford matrix. The program multiplies row vectors by that matrix as stored for column vectors, so it is applied transposed; the brightness is not renormalized. At 3200 K white becomes 0.58, 1.08, 1.58, and violet turns blue. The tone curve starts at middle grey (.18); darker values pass unchanged.
@@ -73,7 +73,9 @@ Inferred:
 
 **Against the game, characters**: Kratos standing in the winter light (`render-level --stand kratos`): beard to cheek brightness .24 to .28 depending on the spot, .24 in a picture from the running game; red to blue of the beard .83 against .81.
 
-Not drawn: particles, local reflection probes, mist in front of transparent surfaces, water waves, footprints. Neighboring areas are not loaded, so the edge of a level looks cut off.
+Particles: EFFECT_FORMATS.md.
+
+Not drawn: local reflection probes, water waves, footprints. Neighboring areas are not loaded, so the edge of a level looks cut off.
 
 ## Not decoded
 Instance flags at +0x64, object kind 4, some mesh-decal outputs.
