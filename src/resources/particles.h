@@ -1,0 +1,26 @@
+#pragma once
+// Particle effects: emitters, particles and force fields with the game's own field names. Layout: docs/EFFECT_FORMATS.md
+#include "resources/level.h"
+namespace gf {
+/// type: f float, i 32-bit number, b yes/no or small number, e choice (one byte)
+struct FxField { uint16_t at; const char* name; char type; };
+extern const std::vector<FxField> kEmitterFields, kParticleFields, kForceFields;
+struct RampKey { float at = 0; V3 value; /* x only, except for colors */ uint32_t interp = 1; /* 0 steps, 1 straight, 2 smooth */ };
+/// One node of an effect: its name, its place and its record.
+struct FxNode {
+    enum Kind : uint16_t { Emitter, Mesh, Force, Particles }; Kind kind = Emitter; std::string name; M44 local; std::vector<uint8_t> body;
+    float f(size_t at) const { return View(body).at<float>(at); } int32_t i(size_t at) const { return View(body).at<int32_t>(at); } uint8_t b(size_t at) const { return View(body).at<uint8_t>(at); } V3 v(size_t at) const { return {f(at), f(at + 4), f(at + 8)}; }
+    const std::vector<FxField>& fields() const;
+    /// Keys of a curve over the lifetime; empty when the effect has none there. Colors have three values per key.
+    std::vector<RampKey> ramp(size_t at, bool color = false) const;
+    std::string id; /* emitters and fields: what particles call them by */ std::vector<std::string> links(size_t at) const; /* 0x2F0 emitters, 0x300 fields, 0x310 meshes to draw */
+};
+/// Offsets of the curves in a particle record, in the order the shaders number them, and the color curve.
+constexpr size_t kFxRamps[7] = {0xA8, 0xE0, 0x120, 0x110, 0x10, 0x48, 0x58}, kFxColorRamp = 0x30; extern const char* const kFxRampNames[7];
+FxNode decodeFxNode(View, std::string name); // throws ParseError
+/// One kind of particle from one emitter at its place in a level.
+struct PlacedFx { int node = -1; /* in the scene */ size_t emitterEntry = 0, particleEntry = 0; std::string effect, material; M44 world; FxNode emitter, particles; std::vector<std::pair<FxNode, M44>> fields; };
+std::vector<PlacedFx> placeEffects(const Wad&, const LevelScene&, std::vector<std::string>* problems = nullptr);
+/// 256 samples from 0 to 1, as the game bakes its curves.
+std::vector<V3> sampleRamp(const std::vector<RampKey>&, size_t count = 256);
+}
