@@ -75,7 +75,9 @@ Inferred:
 
 Particles: EFFECT_FORMATS.md.
 
-Not drawn: local reflection probes, water waves, footprints. Neighboring areas are not loaded, so the edge of a level looks cut off.
+**Running water.** Rivers and drifting skies shift their textures along a flow map. Their shaders read `windTime`, which the program sets to seconds x 0.01 (0x1404D3CE5; the seconds add up every frame at 0x1404780BC). Other water has a clip of its own: ANIMATION_FORMATS.md, "Value tracks". Only the texture moves; the lake surface that is lifted by a drawn height map (`crt_waterheight_*`) stays flat.
+
+Not drawn: local reflection probes, waves that lift the water surface, footprints. Neighboring areas are not loaded, so the edge of a level looks cut off.
 
 ## Not decoded
 Instance flags at +0x64, object kind 4, some mesh-decal outputs.

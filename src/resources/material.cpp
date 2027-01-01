@@ -8,7 +8,7 @@
 using Microsoft::WRL::ComPtr;
 namespace gf {
 Material decodeMaterial(const Wad& w, size_t i) {
-    auto& e = w.entries().at(i); View d = w.data(e); Material m; m.name = e.name; m.guid = e.guid; m.wad = w.name(); m.entry = i; m.raw = d.copy(); m.flags = d.at<uint32_t>(0x28);
+    auto& e = w.entries().at(i); View d = w.data(e); Material m; m.name = e.name; m.guid = e.guid; m.wad = w.name(); m.entry = i; m.raw = d.copy(); m.flags = d.at<uint32_t>(0x28); m.id = d.at<uint64_t>(0x20);
     uint32_t po = d.at<uint32_t>(0xC0), pn = d.at<uint32_t>(0xC4), to = d.at<uint32_t>(0xC8), tn = d.at<uint32_t>(0xCC), co = d.at<uint32_t>(0xE0), cs = d.at<uint32_t>(0xE4);
     for (uint32_t k = 0; k < pn; ++k) { size_t o = po + 24ull * k; m.params.push_back({d.at<uint64_t>(o), d.at<uint64_t>(o + 8), d.at<uint8_t>(o + 16), d.at<uint8_t>(o + 17), d.at<uint16_t>(o + 18), d.at<float>(o + 20)}); }
     for (uint32_t k = 0; k < tn; ++k) { size_t o = to + 12ull * k; uint16_t s = d.at<uint16_t>(o); m.textures.push_back({uint16_t(s >> 3), d.at<uint8_t>(o + 2), d.at<uint32_t>(o + 4), d.at<float>(o + 8)}); }
@@ -29,6 +29,12 @@ ShaderInfo reflectShader(View b) {
             if (td.Class == D3D_SVC_STRUCT) for (UINT m = 0; m < td.Members; ++m) { auto* mt = ty->GetMemberTypeByIndex(m); D3D11_SHADER_TYPE_DESC md; mt->GetDesc(&md); static const char* bt[] = {"void", "bool", "int", "float"}; uint32_t off = vd.StartOffset + md.Offset; L.push_back({ty->GetMemberTypeName(m), md.Type < 4 ? bt[md.Type] : md.Type == D3D_SVT_UINT ? "uint" : "other", off, md.Rows * md.Columns * 4, md.Rows, md.Columns, md.Elements}); }
             else L.push_back({vd.Name, "raw", vd.StartOffset, vd.Size, td.Rows, td.Columns, td.Elements}); } }
     return s;
+}
+bool shaderReads(View b, const ShaderInfo& info, std::string_view name) {
+    uint32_t slot = ~0u, at = 0; for (auto& [cb, vars] : info.cbuffers) for (auto& v : vars) if (v.name == name) for (auto& q : info.bindings) if (q.kind == D3D_SIT_CBUFFER && q.name == cb) { slot = q.slot; at = v.offset; } if (slot == ~0u) return false; const uint32_t reg = at / 16, comp = at / 4 % 4;
+    const uint32_t chunks = b.at<uint32_t>(28); for (uint32_t i = 0; i < chunks; ++i) { const size_t o = b.at<uint32_t>(32 + 4 * size_t(i)); const uint32_t tag = b.at<uint32_t>(o); if (tag != 0x58454853 && tag != 0x52444853) continue; View c = b.sub(o + 8, b.at<uint32_t>(o + 4)); const size_t n = c.n / 4; auto T = [&](size_t k) { return c.at<uint32_t>(4 * k); };
+        for (size_t k = 2; k + 2 < n; ++k) { const uint32_t t = T(k); if ((t >> 12 & 0xFF) != 8 || (t >> 20 & 3) != 2 || (t >> 22 & 0x1FF & 0x3F) != 0) continue; const size_t x = k + 1 + (t >> 31); /* negated or absolute values carry one more word */ if (x + 1 >= n || T(x) != slot || T(x + 1) != reg) continue; const uint32_t mode = t >> 2 & 3; if (mode == 2 ? (t >> 4 & 3) == comp : mode == 1 && ((t >> 4 & 3) == comp || (t >> 6 & 3) == comp || (t >> 8 & 3) == comp || (t >> 10 & 3) == comp)) return true; } }
+    return false;
 }
 std::string disassembleShader(View b) { ComPtr<ID3DBlob> o; if (FAILED(D3DDisassemble(b.p, b.n, 0, nullptr, &o))) throw ParseError("D3DDisassemble failed"); return {static_cast<const char*>(o->GetBufferPointer()), o->GetBufferSize() ? o->GetBufferSize() - 1 : 0}; }
 // The compiler only reports StartTexture on constant buffers it kept. Order of evidence: materialData; viewData (its three textures precede the

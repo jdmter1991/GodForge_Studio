@@ -28,7 +28,16 @@ States are 24-byte records with offsets relative to the clip. Type 0 is the skel
 - **Type 8**, a byte per 1/60 s: 1 shows, 0 hides a joint and everything below it. The Guardian Shield folds this way.
 - **Type 4**, a u32 per 1/30 s: the character joint a weapon hangs on. In Atreus's bow clips the weapon's own `zeroJoint` lands on that joint within 1 mm.
 
-Where the repeats lie is unknown; the last sample is held.
+The u16 at +10 counts frames before the samples and the one at +12 frames after them, in which the first and last value are held; samples and both add up to the clip in every track looked at. GodForge applies this to value tracks; for types 4 and 8 it only holds the last sample.
+
+## Value tracks
+Type 9 changes numbers of a material. Packages for this are named after the material: the hash of the name equals the material's id (RESOURCE_FORMATS.md).
+
+- Table of type 9 in the package: u32, u32 count, then 20-byte entries {u64 parameter name, u64 layer, u16 first number, u16 how many}. Name and layer are those of the material's parameter list.
+- Track: u16 first number, u16 flags. With flag 2 the data starts with {u8 words, u8 numbers, u16}, a bit mask of 16-bit words (padded to an even count) naming the moving numbers, and then that many floats per frame. Without it one float per frame.
+- One number: written as is. Four or five: scale U, scale V, offset U, offset V and rotation of a texture placement. Evidence: unmoved scales hold 1, offsets end on whole numbers, the fifth runs from 0 to 6.283.
+
+Inferred: the placement is applied after the one the material was made with (only then do the offsets close their loop), and turns around the middle of the texture, as the stored placements do. Flag 8 is unknown. Clips of this kind on placed objects such as light bridges are not played.
 
 ## Hand poses
 `LeftHandPoseBlend` and `RightHandPoseBlend` hold eight poses (cling, fist, open, relaxed, release, tense, weapon, weaponadjust). They are **offsets** in each joint's space: rotation = neutral x pose, position = neutral + pose. The neutral hand is the finger pose most clips start with (371 of Kratos's 589 left-hand clips exactly).

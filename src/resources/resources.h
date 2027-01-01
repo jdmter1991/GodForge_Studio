@@ -41,7 +41,7 @@ struct MatTexture { uint16_t slot; uint8_t flag; uint32_t child; float tile; };
 struct MaterialVariant { uint64_t name = 0; /* hash, see nameHash */ std::string tag; /* its first six letters */ std::string material; };
 struct MatShader { std::string name; Guid guid; int entry = -1; std::string wad; };
 struct Material {
-    std::string name; Guid guid{}; std::string wad; size_t entry = 0; uint32_t flags = 0; std::vector<MatParam> params; std::vector<MatTexture> textures; std::vector<uint8_t> constants;
+    std::string name; uint64_t id = 0; /* hash of its authored name */ Guid guid{}; std::string wad; size_t entry = 0; uint32_t flags = 0; std::vector<MatParam> params; std::vector<MatTexture> textures; std::vector<uint8_t> constants;
     std::vector<std::string> textureNames, subMaterials; std::vector<MaterialVariant> variants; /* replacements an item can ask for */ std::vector<MatShader> shaders; std::vector<uint8_t> raw;
 };
 Material decodeMaterial(const Wad&, size_t entry);
@@ -53,6 +53,8 @@ struct ShaderInfo { std::string stage; uint32_t instructions = 0; std::vector<Sh
 View shaderBytecode(View resource); // DXBC container inside a type 0x0B resource
 ShaderInfo reflectShader(View dxbc);
 std::string disassembleShader(View dxbc);
+/// Whether the code reads the value `name` of a constant buffer. Reflection does not say so for values inside the big shared blocks.
+bool shaderReads(View dxbc, const ShaderInfo&, std::string_view name);
 /// Material texture slot -> semantic name taken from the original shader ("layer_0_1__diffuse", "Tat_alpha", ...).
 std::map<uint32_t, std::string> materialSlotNames(const ShaderInfo&);
 uint32_t materialTextureBase(const ShaderInfo&);
