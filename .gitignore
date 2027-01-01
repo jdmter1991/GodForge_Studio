@@ -22,3 +22,4 @@ __pycache__/
 # local-only analysis scripts
 research/probe/
 evidence/
+extracted/
