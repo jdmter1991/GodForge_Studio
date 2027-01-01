@@ -1,6 +1,6 @@
 #pragma once
 // Level geometry: the scene tree of placed objects and the instanced static meshes. Layout: docs/LEVELS.md
-#include "resources/resources.h"
+#include "resources/collision.h"
 namespace gf {
 struct LevelNode { std::string name, proto; int parent = -1, joint = -1; size_t instance = 0, prototype = 0; M44 world; bool cyclic = false; };
 struct LodRange { float from, to; uint16_t begin, end; }; // distances in metres; draw indices
@@ -11,8 +11,8 @@ struct StaticObject { uint64_t id = 0; std::vector<Guid> path; };
 struct StaticMesh { std::string name; size_t entry = 0; Mesh mesh; std::vector<std::string> materials; std::vector<M44> boxes; /* unit cube [-1,1] to a part's bounding box */ std::vector<StaticCluster> clusters; std::vector<StaticDraw> draws; std::vector<StaticObject> objects; std::vector<size_t> partOffsets; };
 /// Definition only: reads the two halves of a static mesh resource. Vertices are filled in by loadStaticMesh.
 StaticMesh decodeStaticMesh(View data); StaticMesh loadStaticMesh(const Game&, const Wad&, size_t smshEntry, bool vertices = true);
-struct LevelModel { std::string model; int node; }; struct LevelLight { int node; size_t entry; };
-struct LevelScene { std::string wad; std::vector<LevelNode> nodes; std::vector<LevelModel> models; std::vector<LevelLight> lights; std::vector<size_t> meshes; std::unordered_multimap<Guid, int, GuidHash> byKey; /* path key -> nodes */ std::map<size_t, int> rigSize; std::unordered_map<Guid, size_t, GuidHash> protoByGuid; size_t unresolved = 0;
+struct LevelModel { std::string model; int node; }; struct LevelLight { int node; size_t entry; }; struct LevelBody { int node; size_t entry; M44 world; /* of the joint that carries it */ };
+struct LevelScene { std::string wad; std::vector<LevelNode> nodes; std::vector<LevelModel> models; std::vector<LevelLight> lights; std::vector<LevelBody> bodies; std::vector<size_t> meshes; std::unordered_multimap<Guid, int, GuidHash> byKey; /* path key -> nodes */ std::map<size_t, int> rigSize; std::unordered_map<Guid, size_t, GuidHash> protoByGuid; size_t unresolved = 0;
     /// Nodes along an object's path, outermost first. Paths skip grouping nodes, and leave out nodes that were baked away.
     std::vector<int> chain(const StaticObject&) const; };
 /// Moves attached placements to the world with the rest pose of the object that carries them. Returns, per attach ID, the owning node.

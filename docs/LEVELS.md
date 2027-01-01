@@ -57,9 +57,20 @@ Light comes from the level and its region's archives (`for075_lighting`, `for075
 
 **Mirrored surroundings.** Zone setting class 0x34: EnableSSR +0x48, SSRMinimumGloss +0x50, RayDistance (u16) +0x56, ScreenBorder +0x5C, ObjectThickness +0x64; the byte after each says "not set". Rays follow the surface's gloss in steps of 1.5 pixels at half size and count as a hit between 1 - thickness / depth and 0.99 of the ray's depth. The result replaces the sky's reflection by saturate(2 x hits - 0.25), fading at the border and below the minimum gloss. Not compared with a picture from the running game.
 
-**Collision.** Resource type 0x23 holds the game's own collision. Large meshes in it are packed (`RS`, `PELM` blocks) and **not decoded**. Type 9 (`PHY_PhysicsObject`) is a 176-byte body description.
+**Collision.** Resource type 0x23, read by `src/resources/collision.cpp`. Every solid body in the archives reads (about 33,000 solid bodies and 10,000 areas). Entries are named index_kind_joint. The program names its library Sony Physics Effects.
 
-**Walking** in the level view stands on what is visible instead: floors up to 60 degrees, steps up to 55 cm, body 32 cm in radius, plants ignored. Invisible walls of the game are therefore not respected. Speeds are those of the clips (Kratos: walk 1.5, jog 3.0, run 4.0 m/s). Characters without such clips borrow those of Kratos by joint name, and the log says so.
+- Header: u32 version 4, u8 kind +0x0C (0 solid; 2, 3, 5, 6 areas that start something), u8 shapes +0x0D, u8 surfaces +0x0E, u16 joint +0x10, u8 length of a shape record +0x12 (40 solid, 112 areas), authoring path +0x14 (128 bytes).
+- Shape records from 0x94, 40 bytes: position 3f, quaternion xyzw, u32 layer +0x1C, u32 layers it stops +0x20, u8 surface +0x24 (0xFF: one per triangle), u8 type +0x26. Then 40 bytes per surface (u32 ID +0x0C, GUID +0x10), then each shape's own data.
+- Types, axis along X: 0 ball (radius), 1 box (three half sizes, negative on mirrored objects), 2 capsule and 3 cylinder (radius, half length), 4 hull (`PECV`), 5 large mesh (`PELM`), 6 ball again. A capsule's half length can be negative; its size counts.
+- `PECV`: u16 version 0x0700 +4, half size 3f +6, u8 corners +0x12, u16 index count +0x13, u32 size +0x15, corners from +0x24, then u16 triangles.
+- `PELM`: u16 version 0x0700 +4, u8 variant +6 (2 plain, 3 packed), center 3f +7, half size 3f +0x13, u32 pieces +0x1F, u32 size +0x33, margin +0x37, then from +0x40 a tree (u32 size, u32 nodes, 11 bytes each). Each piece: u32 size, u8 corners, edges, facets, box 6f, corners (12 bytes, or 3 x int16 as a share of the mesh's box), edges of 4 bytes, facets of 26 or 16 bytes (three corner numbers, three edge numbers, u32 surface), then a tree of 9 bytes per node.
+- Layers, from the program's own table: Environment 0x2, Player 0x4, AI 0x8, GroundVehicle 0x10, Water 0x20, Camera 0x40, Projectile 0x80, Ragdoll 0x200, Throwable 0x400, InvisibleBarrier 0x800, Custom1 to 3 0x1000 to 0x4000, Trigger 0x8000, FightSpaceObstacle 0x10000.
+- Bodies hang on object prototypes by GUID. Place in the world: shape x joint at rest x object.
+- Radius before length is confirmed by fit: trunks of pines and Kratos' limbs lie inside their shapes.
+
+Unknown: what sets type 6 apart from type 0 (it is used for heads and limb joints). Inferred: +0x13 of the header marks a body as one of several pieces. The 112-byte records of areas are counted, not read. Type 9 (`PHY_PhysicsObject`) is a 176-byte body description.
+
+**Walking** in the level view uses that collision: shapes that stop the player are floors and walls, those that stop the camera hold the camera. Where the game has no floor, visible surfaces count (without plants). Level > Collision, or `render-level --collision`, draws the shapes: orange stops the character, red is an invisible wall, blue stops only the camera. Ours, not the game's: floors up to 60 degrees, steps up to 55 cm, body 32 cm in radius. Speeds are those of the clips (Kratos: walk 1.5, jog 3.0, run 4.0 m/s). Characters without such clips borrow those of Kratos by joint name, and the log says so. Where the game's Kratos stops was not compared with the running game.
 
 Inferred:
 - Which zone applies: by area number in the name, the plain one last.

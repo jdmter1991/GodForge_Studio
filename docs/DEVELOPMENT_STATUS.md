@@ -11,13 +11,13 @@
 | Jedi Academy export | own-proportions profile runs in NicJK; the others pass file checks only |
 | Lossless package | done, tamper check tested |
 | Levels in the viewport | done for the tested ones, with lights, seasons, haze, sky, decals, mist and most particles |
-| Walking through a level, trail in the snow | done for all five characters; collision from visible surfaces |
+| Walking through a level, trail in the snow | done for all five characters, on the game's own collision |
 | Neighboring areas, mirrored surroundings | done; reflections not compared with the running game |
 | Level export (GLB) | done; opened in Blender 4.1 |
 | Cloth, hair and fur physics | done; see PHYSICS.md for what is original and what is ours |
 
 ## Tests
-`unit`: 762 checks on synthetic data. `game`: 156 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
+`unit`: 858 checks on synthetic data. `game`: 162 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
 
 ## Visual checks
 Kept locally in `evidence/`, which git ignores because the images show game assets.

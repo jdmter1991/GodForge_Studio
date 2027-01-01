@@ -10,7 +10,7 @@
 - Reading the game from a slow disk dominates: a full Kratos package took over three minutes and about 1.3 GB.
 - Levels: shadows of point lamps and waves that lift the water surface are not drawn (running water and its ripples are); of the particle effects, small meshes, ribbons and a few other kinds are missing. See LEVELS.md and EFFECT_FORMATS.md.
 - Levels: every visible part casts a shadow; the separate shadow flag of level parts is not applied yet.
-- Levels: walking uses the visible surfaces, because the game's packed collision meshes are not decoded. Invisible walls are not respected, and characters without walking clips (Thor, Zeus, young Kratos) borrow those of Kratos.
+- Levels: walking uses the game's own collision, but step height and body width are ours, and the stopping places were not compared with the running game. Walls that scripts switch on or off are always there. Characters without walking clips (Thor, Zeus, young Kratos) borrow those of Kratos.
 - Levels: pressed snow in the shade and mirrored surroundings follow the game's shaders but were not compared with the running game.
 - Levels: scripts choose between story versions of an object. GodForge hides the later one by its name (`_post` next to `_pre`); every version can be switched by hand.
 - Level export: surfaces that mix layers by painted vertex values carry two of the mixes as textures and the rest as vertex colors. Moss and snow edges are softer than in the viewport, and where two ground pieces meet, a straight edge between mud and snow can show.

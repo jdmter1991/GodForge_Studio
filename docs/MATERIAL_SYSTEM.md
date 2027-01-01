@@ -5,6 +5,6 @@ GodForge runs the **original pixel shader** with the original constants, so laye
 
 - Two transparent eye layers (`MAT_04D597AE99CC6530`, `MAT_ABD2C79E5EFDF440`) have no opaque-pass shader and are skipped.
 - Effect-only overlays are listed in the export metadata, not exported as surfaces.
-- Helheim Zeus and young Kratos have no color texture in the game. They show an 18% grey stand-in until you supply one with Materials > Replace color or `--color MATERIAL=image`.
+- Helheim Zeus and young Kratos have no color texture in the game. They show an 18% grey stand-in until you supply one with Materials > Replace color or `--color MATERIAL=image`. `--roughness MATERIAL=image` does the same for roughness.
 
 `bake-material` runs the same shaders in texture space to produce color, normal, AO/roughness/metal and glow maps.

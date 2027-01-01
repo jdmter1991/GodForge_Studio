@@ -1,11 +1,10 @@
 #pragma once
-// What a walking figure stands on and bumps into, taken from the visible geometry of a level.
-// The game's own collision (resource type 0x23) keeps its large meshes in a packed form that is not decoded; see docs/LEVELS.md.
+// What a walking figure stands on and bumps into: the game's own collision bodies, and where a place has none, the visible geometry.
 #include "core/common.h"
 #include <functional>
 #include <map>
 namespace gf {
-struct GroundTri { V3 a, b, c; bool snow = false; /* surface of deep snow: feet go through it */ };
+struct GroundTri { V3 a, b, c; bool snow = false; /* surface of deep snow: feet go through it */ uint8_t from = Seen; enum : uint8_t { Seen = 0 /* visible surface */, Body = 1 /* collision that stops the player */, Lens = 2 /* collision that stops the camera */ }; };
 class Ground {
 public:
     /// Adds every triangle that may touch the box. Called once per tile, when somebody first comes near it.

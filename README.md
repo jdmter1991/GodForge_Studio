@@ -8,7 +8,7 @@ A native Windows x64 tool for looking at, studying and converting assets from th
 ## What it does
 - **Characters** with their original layered materials, hair, beards and fur. Armor pieces and shields are listed under their in-game names and chosen separately, weapons by rank.
 - **Animations** with root motion, synchronized weapons, hand poses, cloth and hair motion.
-- **Levels** with their own lamps, sun, haze, seasons, reflections and neighboring areas. Any loaded character can walk around in them, and Kratos leaves a trail in the snow.
+- **Levels** with their own lamps, sun, haze, seasons, reflections and neighboring areas. Any loaded character can walk around in them on the game's own collision, invisible walls included, and Kratos leaves a trail in the snow.
 - **Your own textures** in place of any material's color, normal or roughness map.
 - **Exports:** GLB, `.blend` and FBX through Blender, Jedi Academy player models (OpenJK, NicJK), combat move data as JSON, and lossless packages for study.
 - **Asset browser** with a searchable index, and a command line for everything.
