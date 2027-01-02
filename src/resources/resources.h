@@ -37,14 +37,19 @@ struct Skeleton { std::string name, sourcePath; std::vector<Bone> bones; int fin
 Skeleton decodeSkeleton(View, std::string name);
 // ---- materials ----
 struct MatParam { uint64_t name, layer; uint8_t type, size; uint16_t offset; float uiScale; };
-struct MatTexture { uint16_t slot; uint8_t flag; uint32_t child; float tile; };
+struct MatTexture { uint16_t slot; uint8_t flag; uint32_t child; float tile; uint8_t kind = File; enum : uint8_t { None = 0, File = 1, Live = 2 /* a texture the game draws while it runs: child counts into Material::maps */ }; };
 struct MaterialVariant { uint64_t name = 0; /* hash, see nameHash */ std::string tag; /* its first six letters */ std::string material; };
 struct MatShader { std::string name; Guid guid; int entry = -1; std::string wad; };
 struct Material {
     std::string name; uint64_t id = 0; /* hash of its authored name */ Guid guid{}; std::string wad; size_t entry = 0; uint32_t flags = 0; std::vector<MatParam> params; std::vector<MatTexture> textures; std::vector<uint8_t> constants;
+    std::array<Guid, 8> maps{}; Guid target{}; /* the live maps this material reads, and the one it is drawn into */
     std::vector<std::string> textureNames, subMaterials; std::vector<MaterialVariant> variants; /* replacements an item can ask for */ std::vector<MatShader> shaders; std::vector<uint8_t> raw;
 };
 Material decodeMaterial(const Wad&, size_t entry);
+/// A texture the game draws from above while it runs: wave heights, water masks, pressed snow.
+struct LiveMap { std::string name; Guid id{}; float clear[4]{}; uint16_t w = 0, h = 0; V3 area; /* metres */ };
+LiveMap decodeLiveMap(View, std::string name);
+std::vector<LiveMap> liveMaps(const Wad&);
 // ---- shader reflection ----
 struct ShaderVar { std::string name, cls; uint32_t offset, size, rows, cols, elements; uint32_t startTexture = ~0u, textureCount = 0; };
 struct ShaderBinding { std::string name; uint32_t kind; uint32_t slot, count; uint32_t dim; }; // kind: D3D_SHADER_INPUT_TYPE

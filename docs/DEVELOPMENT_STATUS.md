@@ -2,7 +2,7 @@
 | Area | State |
 |---|---|
 | Kratos, Atreus, Thor, Zeus, young Kratos in the viewport | done |
-| All other models in one list | done: all 95 characters and creatures load and show a body (looked at one by one in small pictures, not compared with the game); moving objects and the rest load on demand, not yet checked one by one |
+| All other models in one list | done: all 95 characters and creatures load and show a body (looked at one by one in small pictures, not compared with the game); all 1,241 moving objects load (automatic check, not looked at); the still ones load on demand and are only partly checked |
 | Own texture sets with a menu per character | done |
 | Hair, beard and fur colors | done: compared with their textures for all five characters, Mimir, 23 chest pieces and 10 tunics |
 | Armor and shields by in-game name and look, weapon rank selection | done |
@@ -12,7 +12,7 @@
 | Blender export | done |
 | Jedi Academy export | own-proportions profile runs in NicJK; the others pass file checks only |
 | Lossless package | done, tamper check tested |
-| Levels in the viewport | done for the tested ones, with lights, seasons, haze, sky, decals, mist and most particles |
+| Levels in the viewport | done for the tested ones, with lights, seasons, haze, sky, decals, mist, waves and most particles |
 | Walking through a level, trail in the snow | done for all five characters, on the game's own collision |
 | Neighboring areas, mirrored surroundings | done; reflections not compared with the running game |
 | Level export (GLB) | done; opened in Blender 4.1 |

@@ -11,13 +11,22 @@ Material decodeMaterial(const Wad& w, size_t i) {
     auto& e = w.entries().at(i); View d = w.data(e); Material m; m.name = e.name; m.guid = e.guid; m.wad = w.name(); m.entry = i; m.raw = d.copy(); m.flags = d.at<uint32_t>(0x28); m.id = d.at<uint64_t>(0x20);
     uint32_t po = d.at<uint32_t>(0xC0), pn = d.at<uint32_t>(0xC4), to = d.at<uint32_t>(0xC8), tn = d.at<uint32_t>(0xCC), co = d.at<uint32_t>(0xE0), cs = d.at<uint32_t>(0xE4);
     for (uint32_t k = 0; k < pn; ++k) { size_t o = po + 24ull * k; m.params.push_back({d.at<uint64_t>(o), d.at<uint64_t>(o + 8), d.at<uint8_t>(o + 16), d.at<uint8_t>(o + 17), d.at<uint16_t>(o + 18), d.at<float>(o + 20)}); }
-    for (uint32_t k = 0; k < tn; ++k) { size_t o = to + 12ull * k; uint16_t s = d.at<uint16_t>(o); m.textures.push_back({uint16_t(s >> 3), d.at<uint8_t>(o + 2), d.at<uint32_t>(o + 4), d.at<float>(o + 8)}); }
+    for (uint32_t k = 0; k < tn; ++k) { size_t o = to + 12ull * k; uint16_t s = d.at<uint16_t>(o); m.textures.push_back({uint16_t(s >> 3), d.at<uint8_t>(o + 2), d.at<uint32_t>(o + 4), d.at<float>(o + 8), uint8_t(s & 7)}); }
+    for (size_t k = 0; k < 8; ++k) m.maps[k] = d.at<Guid>(0x30 + 16 * k); m.target = d.at<Guid>(0xB0);
     if (cs) m.constants = d.sub(co, cs).copy();
     for (auto k : w.children(i)) { auto& c = w.entries()[k]; if (!memcmp(c.guid.data(), "TXET\0ERU", 8)) m.textureNames.push_back(c.name); else if (c.name.rfind("MAT_", 0) == 0) m.subMaterials.push_back(c.name);
         else if (c.name.find("_vs_") != c.name.npos || c.name.find("_ps_") != c.name.npos || c.name.find("_cs_") != c.name.npos) m.shaders.push_back({c.name, c.guid, w.findGuid(c.guid, ResType::Shader), w.name()}); }
     uint32_t vo = d.at<uint32_t>(0xD8), vn = d.at<uint32_t>(0xDC); for (uint32_t k = 0; k < vn; ++k) { size_t o = vo + 16ull * k; uint16_t sub = d.at<uint16_t>(o + 8); MaterialVariant v; v.name = d.at<uint64_t>(o); for (int c = 0; c < 6; ++c) if (char x = char(d.at<uint8_t>(o + 10 + c))) v.tag += x; else break; if (sub < m.subMaterials.size()) v.material = m.subMaterials[sub]; m.variants.push_back(std::move(v)); }
     return m;
 }
+LiveMap decodeLiveMap(View d, std::string name) {
+    if (d.at<uint16_t>(0) != 10 || d.at<uint16_t>(2) != 3) throw ParseError("not a live map"); LiveMap m; m.name = std::move(name);
+    for (size_t k = 0; k < 4; ++k) { m.clear[k] = d.at<float>(0x90 + 4 * k); if (!std::isfinite(m.clear[k])) throw ParseError("live map color"); } m.w = d.at<uint16_t>(0x184); m.h = d.at<uint16_t>(0x186); m.area = {d.at<float>(0x188), d.at<float>(0x18C), d.at<float>(0x190)};
+    if (!m.w || !m.h || m.w > 8192 || m.h > 8192 || !(m.area.x > 0 && m.area.x < 1e5f) || !(m.area.z > 0 && m.area.z < 1e5f)) throw ParseError("live map size");
+    std::string hex; for (size_t k = 0; k < 36; ++k) { const char c = char(d.at<uint8_t>(0x1A0 + k)); if (c == '-') continue; if (!std::isxdigit(static_cast<unsigned char>(c))) throw ParseError("live map id"); hex += c; } if (hex.size() != 32) throw ParseError("live map id");
+    for (size_t k = 0; k < 4; ++k) { const uint32_t v = uint32_t(std::stoul(hex.substr(8 * k, 8), nullptr, 16)); memcpy(m.id.data() + 4 * k, &v, 4); } return m;
+}
+std::vector<LiveMap> liveMaps(const Wad& w) { std::vector<LiveMap> o; for (auto& e : w.entries()) if (e.type == 1 && e.size >= 0x1C4 && e.name.rfind("MTL_", 0) == 0) try { o.push_back(decodeLiveMap(w.data(e), e.name.substr(4))); } catch (const ParseError&) {} return o; }
 View shaderBytecode(View r) { for (size_t o = 0; o + 28 <= r.n && o <= 64; o += 4) if (!memcmp(r.p + o, "DXBC", 4)) return r.sub(o, r.at<uint32_t>(o + 24)); throw ParseError("no DXBC container"); }
 ShaderInfo reflectShader(View b) {
     ComPtr<ID3D11ShaderReflection> r; if (FAILED(D3DReflect(b.p, b.n, IID_PPV_ARGS(&r)))) throw ParseError("D3DReflect failed"); ShaderInfo s; D3D11_SHADER_DESC d; r->GetDesc(&d); static const char* st[] = {"ps", "vs", "gs", "hs", "ds", "cs"}; UINT v = D3D11_SHVER_GET_TYPE(d.Version); s.stage = v < 6 ? st[v] : "?"; s.instructions = d.InstructionCount;

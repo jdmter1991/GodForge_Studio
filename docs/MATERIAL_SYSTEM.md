@@ -8,3 +8,5 @@ GodForge runs the **original pixel shader** with the original constants, so laye
 - Helheim Zeus and young Kratos have no color texture in the game. They show an 18% grey stand-in until you supply one with a texture set (README), Materials > Replace color or `--color MATERIAL=image`. A project file you open uses only the textures it lists; a texture set is not added to it. `--roughness MATERIAL=image` does the same for roughness.
 
 `bake-material` runs the same shaders in texture space to produce color, normal, AO/roughness/metal and glow maps.
+
+**Live maps in a material.** Header 0x30 to 0xAF: eight 16-byte ids of maps drawn while the game runs; 0xB0: id of the map this material is itself drawn into. The low 3 bits of a texture entry tell its kind: 0 empty, 1 texture file, 2 live map (the number beside it points into the eight ids, and its byte 2 is 103 + that number), 4 rare, unknown (2 cases). Shaders find size and place under the same number in `customRTs`. The maps themselves: LEVELS.md.

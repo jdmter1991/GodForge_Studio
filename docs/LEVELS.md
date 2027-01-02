@@ -98,7 +98,11 @@ Particles: EFFECT_FORMATS.md.
 
 **Running water.** Rivers and drifting skies shift their textures along a flow map. Their shaders read `windTime`, which the program sets to seconds x 0.01 (0x1404D3CE5; the seconds add up every frame at 0x1404780BC). Other water has a clip of its own: ANIMATION_FORMATS.md, "Value tracks". Only the texture moves; the lake surface that is lifted by a drawn height map (`crt_waterheight_*`) stays flat.
 
-Not drawn: waves that lift the water surface, plants bending in the wind. The game can place local reflection probes (class 0x39), but no level does. Neighboring areas are loaded as far as video memory allows; cutscenes, enemies and sound archives are left out.
+**Live maps.** Some textures are not files: the game draws them from above while it runs, and materials read them. A definition is a resource of type 1, 453 bytes: u16 10 and 3 at the start, start color 4f +0x90, size u16 x 2 +0x184, covered area in metres 3f +0x188, id as text +0x1A0. Found: `waterheightsRT` (512 x 512 for 10 x 10 m), `watermasksRT` (920 x 510), `beachesRT`, two for deep snow, `WindAdjust`, `watercaustics_RT`, `magicBridgeRT`, `peakMagicRT`, `Bifrost_RT` and a few more. How a material names them: MATERIAL_SYSTEM.md. Checked in 16 archives: every live map a material asks for has a definition. Unknown: +0x78 to +0x8B.
+
+**Waves.** Invisible sheets over the water carry `heights_customrt_ps` (height) and `waterfoam_flow_customrt_ps` (foam). GodForge runs these shaders into both maps; the lake's own shader then steps along the view ray through the heights, lifts the surface by R x G x 0.45 m and writes its own depth. Ours, not the game's: 3072 x 3072 for 120 m in front of the camera (more when it is far away) instead of 10 m around the player. Inferred: alpha blending of the sheets and their order. Looked at on the Lake of Nine, not compared side by side with the running game. The other live maps, snow aside, keep their start color.
+
+Not drawn: rings around boats and swimmers, plants bending in the wind (their vertex shaders read a noise volume and settings per kind of plant, probably the 88-byte `WLP_` records of type 7; `WindAdjust` only adds the push of characters walking by; neither is used yet). The game can place local reflection probes (class 0x39), but no level does. Neighboring areas are loaded as far as video memory allows; cutscenes, enemies and sound archives are left out.
 
 ## Not decoded
 Instance flags at +0x64, object kind 4, some mesh-decal outputs.
