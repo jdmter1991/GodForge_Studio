@@ -10,7 +10,7 @@
 - Helheim Zeus and young Kratos have no original color texture. "Original (GoW 2018)" in the Textures menu is therefore plain grey, and color comes only from a texture set of your own (README).
 - JA: see the unchecked items in JA_EXPORT.md and NICJK_COMPATIBILITY.md. A character with GOW clips and 1024 textures is about 75 MB; the default is full size, which is several times larger.
 - Reading the game from a slow disk dominates: a full Kratos package took over three minutes and about 1.3 GB.
-- Levels: waves and foam are drawn for 120 m in front of the camera, rings around a boat or a swimmer are not; plants do not bend in the wind; of the particle effects, small meshes, ribbons and a few other kinds are missing. See LEVELS.md and EFFECT_FORMATS.md.
+- Levels: waves and foam are drawn for 120 m in front of the camera, rings around a boat or a swimmer are not; plants bend in the wind but not for characters walking through them; of the particle effects, small meshes, ribbons and a few other kinds are missing. See LEVELS.md and EFFECT_FORMATS.md.
 - Levels: at most 16 places for lamp shadows at a time (a point lamp takes two). How the game lays out point-lamp maps and the unit of the shadow bias are not confirmed.
 - Levels: walking uses the game's own collision, but step height and body width are ours, and the stopping places were not compared with the running game. Walls that scripts switch on or off are always there. Characters without walking clips (Thor, Zeus, young Kratos) borrow those of Kratos.
 - Levels: pressed snow in the shade and mirrored surroundings follow the game's shaders but were not compared with the running game.

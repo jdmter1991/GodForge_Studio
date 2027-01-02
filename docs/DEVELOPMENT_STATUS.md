@@ -2,7 +2,7 @@
 | Area | State |
 |---|---|
 | Kratos, Atreus, Thor, Zeus, young Kratos in the viewport | done |
-| All other models in one list | done: all 95 characters and creatures load and show a body (looked at one by one in small pictures, not compared with the game); all 1,241 moving objects load (automatic check, not looked at); the still ones load on demand and are only partly checked |
+| All other models in one list | done: all 95 characters and creatures load and show a body (looked at one by one in small pictures, not compared with the game); all 1,241 moving objects load (automatic check, not looked at); all 1,642 still ones load (automatic check) |
 | Own texture sets with a menu per character | done |
 | Hair, beard and fur colors | done: compared with their textures for all five characters, Mimir, 23 chest pieces and 10 tunics |
 | Armor and shields by in-game name and look, weapon rank selection | done |

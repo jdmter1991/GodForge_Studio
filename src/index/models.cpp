@@ -17,7 +17,7 @@ std::vector<ModelEntry> modelList(const Index& ix) {
     auto bare = [](const std::string& n) { auto l = lower(n.substr(0, 4)); return l == "mdl_" || l == "anm_" ? n.substr(4) : n; };
     std::set<std::pair<std::string, std::string>> clips; std::set<std::string> moving; for (auto& a : ix.search("", 0x72, {}, 1u << 30)) { auto n = lower(bare(a.name)); moving.insert(n); clips.emplace(n, a.wad); }
     std::map<std::string, std::vector<AssetRow>> by; for (auto& a : ix.search("", 0x8E, {}, 1u << 30)) if (a.group == 1) by[lower(bare(a.name))].push_back(a);
-    std::vector<ModelEntry> r; for (auto& [key, rows] : by) { /* the archive that also holds its clips, otherwise the first */
+    std::vector<ModelEntry> r; for (auto& [key, rows] : by) { if (key.rfind("prs_", 0) == 0) continue; /* helpers that only make the game load something early; they have no shape */ /* the archive that also holds its clips, otherwise the first */
         const AssetRow* best = &rows[0]; for (auto& x : rows) if (clips.count({key, x.wad})) { best = &x; break; }
         ModelEntry e{bare(best->name), creatureLabel(key), best->wad, ModelKind::Still}; if (!e.label.empty()) e.kind = ModelKind::Creature; else { e.label = e.name; if (moving.count(key)) e.kind = ModelKind::Moving; } r.push_back(std::move(e)); }
     std::sort(r.begin(), r.end(), [](auto& a, auto& b) { return std::tie(a.kind, a.label, a.name) < std::tie(b.kind, b.label, b.name); }); return r;

@@ -51,6 +51,8 @@ void decodeSubMeshAt(SubMesh& s, View d, View data, size_t b) {
         case 7: if (a.type == 10) s.tint = std::move(out); break; // vertex color, COLOR0 of the original vertex shaders
         case 15: if (a.type == 2) { s.secondFrame.resize(vc); for (uint32_t v = 0; v < vc; ++v) s.secondFrame[v] = uint8_t(out[v].x); } break; // the original vertex shader unpacks the low byte
         case 11: s.color = std::move(out); break; // painted layer blend; the original vertex shader passes it on as TEXCOORD5
+        case 13: if (!seen[14] && a.count == 1) { s.leaf.resize(vc); for (uint32_t v = 0; v < vc; ++v) s.leaf[v] = {0, 0, 0, out[v].x}; } break; // TEXCOORD6 of the original vertex shaders that bend trunks: only how far, no point to turn about
+        case 14: s.leaf = std::move(out); break; // TEXCOORD7 of the original vertex shaders that bend plants
         default: break; } // other semantics stay described in `attributes`; raw bytes remain in the source resource
     }
     if (!s.joints.empty() && s.weights.empty()) s.weights.assign(vc, {1, 0, 0, 0});

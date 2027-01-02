@@ -2,13 +2,23 @@
 namespace gf {
 // Shared vertex transform; reproduces the game's skinning maths (w3 = 1-(w0+w1+w2), unorm normals already expanded on load).
 inline const char* kVsCommon = R"(
-struct VIn { float3 p:POSITION; float3 n:NORMAL; float4 t:TANGENT; float2 uv0:TEXCOORD0; float2 uv1:TEXCOORD1; uint4 j:BLENDINDICES; float4 w:BLENDWEIGHT; float4 c:COLOR0; float4 tint:COLOR1; uint frame2:TEXCOORD2; uint id:SV_VertexID; uint inst:SV_InstanceID; };
+struct VIn { float3 p:POSITION; float3 n:NORMAL; float4 t:TANGENT; float2 uv0:TEXCOORD0; float2 uv1:TEXCOORD1; uint4 j:BLENDINDICES; float4 w:BLENDWEIGHT; float4 c:COLOR0; float4 tint:COLOR1; uint frame2:TEXCOORD2; float4 leaf:TEXCOORD3; uint id:SV_VertexID; uint inst:SV_InstanceID; };
 cbuffer Frame : register(b0) { float4x4 gViewProj; float4x4 gPlace; float4 gShift; int4 gMode; };
 // Explicit rows: matrix packing flags are not applied to a bare StructuredBuffer<float4x4>.
 struct BoneRows { float4 r0, r1, r2, r3; };
 StructuredBuffer<BoneRows> gBones : register(t0); StructuredBuffer<BoneRows> gInstances : register(t1);
 float4x4 boneM(uint j) { BoneRows b = gBones[j]; return float4x4(b.r0, b.r1, b.r2, b.r3); }
-float4x4 skinM(VIn i) { float4x4 m = boneM(i.j.x)*i.w.x + boneM(i.j.y)*i.w.y + boneM(i.j.z)*i.w.z + boneM(i.j.w)*i.w.w; if (gMode.y) { BoneRows b = gInstances[i.inst]; m = mul(m, float4x4(b.r0, b.r1, b.r2, b.r3)); } return m; }
+// How one plant leans right now, as the game's windleaves shader writes it; the names are the original ones.
+struct Plant { float3 leafSwayLag; float bend; float3 offsetA; float useWindAtPivot; float3 offsetB; float phaseLerp; float3 densityLevel; float stretchiness; float3 densityLevelBlend; float treeBend; float3 rotationPivotMask; float treeHeight; float3 treeSway; float treeWeightScale; float3 leafSway; float leafWiggleScale; float4 adjust, spare; };
+StructuredBuffer<Plant> gPlants : register(t2); Texture3D<float4> gAir : register(t3); SamplerState gAirS : register(s0);
+float3 airAt(float3 p, float3 o, float3 b) { float3 r = (b*.5+.5)*(gAir.SampleLevel(gAirS, p+o, 0).xyz*2-1); r += b*.5*(gAir.SampleLevel(gAirS, p*2+o, 0).xyz*2-1); r += (1-b*.5)*(gAir.SampleLevel(gAirS, p*.5+o, 0).xyz*2-1); r += (.5-b*.5)*(gAir.SampleLevel(gAirS, p*.25+o, 0).xyz*2-1); return r*.5; }
+float3 sway(float3 wp, float3 p, float4x4 m, float4 leaf, float plant) {
+  Plant P = gPlants[uint(plant+.5)]; if (!(P.treeHeight > 0)) return wp; float3 k = P.rotationPivotMask, root = m[3].xyz, pivot = mul(float4(k*(leaf.xyz*min(k.x, min(k.y, k.z)) + p), 1), m).xyz;
+  float w = leaf.w > 0 ? pow(leaf.w, P.bend) : 0, tree = pow(max(length(p), 1e-6)/P.treeHeight, P.treeBend)*P.treeWeightScale, arm = length(wp-pivot);
+  float3 q = wp + (P.leafSway - tree*P.leafSwayLag)*w, at = lerp(q, pivot, P.useWindAtPivot)*P.densityLevel; q += w*P.leafWiggleScale*lerp(airAt(at, P.offsetA, P.densityLevelBlend), airAt(at, P.offsetB, P.densityLevelBlend), P.phaseLerp);
+  if (max(k.x, max(k.y, k.z)) > -.1) { float3 d = q-pivot; q = lerp(pivot + d*rsqrt(max(dot(d, d), 1e-12))*arm, q, P.stretchiness); }
+  float3 t = q + tree*P.treeSway - root; return root + t*rsqrt(max(dot(t, t), 1e-12))*length(q-root); }
+float4x4 skinM(VIn i, out float plant) { plant = 0; float4x4 m = boneM(i.j.x)*i.w.x + boneM(i.j.y)*i.w.y + boneM(i.j.z)*i.w.z + boneM(i.j.w)*i.w.w; if (gMode.y) { BoneRows b = gInstances[i.inst]; plant = b.r0.w; m = mul(m, float4x4(float4(b.r0.xyz, 0), b.r1, b.r2, b.r3)); } return m; }
 // Tangent and bitangent of the second texture set in the frame of the first: 6 bits cosine, bit 6 sine below zero, bit 7 mirrored.
 float4 frame2Of(uint k){float c=(float(k&63)-31)/31,s=sqrt(max(1-c*c,0))*((k&64)?-1:1);return (k&128)?float4(c,s,s,-c):float4(c,-s,s,c);}
 float4 clipPos(float3 wp, VIn i, bool bake) {

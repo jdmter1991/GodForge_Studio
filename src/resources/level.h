@@ -2,6 +2,9 @@
 // Level geometry: the scene tree of placed objects and the instanced static meshes. Layout: docs/LEVELS.md
 #include "resources/collision.h"
 namespace gf {
+/// How a plant answers to the wind (`WLP_…` records). Field order is that of the original windleaves shader, which reads it as it is.
+struct PlantWind { float highSpeed = 0, lowSpeedDensity = 0, highSpeedDensity = 0, weightScale = 0, bend = 1; uint32_t rotation = 0; float stretch = 0, windAtPivot = 0, spring = 0, damping = 0; uint32_t tree = 0; float treeBend = 1, treeWeight = 0, treeHeight = 100, treeLag = 0, unused = 0; }; static_assert(sizeof(PlantWind) == 64);
+PlantWind decodePlantWind(View);
 struct LevelNode { std::string name, proto; int parent = -1, joint = -1; size_t instance = 0, prototype = 0; M44 world; bool cyclic = false; };
 struct LodRange { float from, to; uint16_t begin, end; }; // distances in metres; draw indices
 /// One placed object. `attach` is zero for geometry that never moves; then the matrix is world space.
@@ -12,9 +15,11 @@ struct StaticMesh { std::string name; size_t entry = 0; Mesh mesh; std::vector<s
 /// Definition only: reads the two halves of a static mesh resource. Vertices are filled in by loadStaticMesh.
 StaticMesh decodeStaticMesh(View data); StaticMesh loadStaticMesh(const Game&, const Wad&, size_t smshEntry, bool vertices = true);
 struct LevelModel { std::string model; int node; }; struct LevelLight { int node; size_t entry; }; struct LevelBody { int node; size_t entry; M44 world; /* of the joint that carries it */ };
-struct LevelScene { std::string wad; std::vector<LevelNode> nodes; std::vector<LevelModel> models; std::vector<LevelLight> lights; std::vector<LevelBody> bodies; std::vector<size_t> meshes; std::unordered_multimap<Guid, int, GuidHash> byKey; /* path key -> nodes */ std::map<size_t, int> rigSize; std::unordered_map<Guid, size_t, GuidHash> protoByGuid; size_t unresolved = 0;
+struct LevelScene { std::string wad; std::vector<LevelNode> nodes; std::vector<LevelModel> models; std::vector<LevelLight> lights; std::vector<LevelBody> bodies; std::vector<size_t> meshes; std::unordered_map<size_t, std::vector<size_t>> winds; /* prototype -> its WLP_ records */ std::unordered_multimap<Guid, int, GuidHash> byKey; /* path key -> nodes */ std::map<size_t, int> rigSize; std::unordered_map<Guid, size_t, GuidHash> protoByGuid; size_t unresolved = 0;
     /// Nodes along an object's path, outermost first. Paths skip grouping nodes, and leave out nodes that were baked away.
-    std::vector<int> chain(const StaticObject&) const; };
+    std::vector<int> chain(const StaticObject&) const;
+    /// The wind record of a placed object: its own or that of the object it is part of. 0 = it stands still. `several` tells when that object lists more than one.
+    size_t windOf(int node, bool* several = nullptr) const; };
 /// Moves attached placements to the world with the rest pose of the object that carries them. Returns, per attach ID, the owning node.
 struct LevelGeometry { LevelScene scene; std::vector<StaticMesh> meshes; std::map<uint64_t, int> owners; std::vector<std::string> errors; size_t empty = 0, unsure = 0, unplaced = 0; };
 LevelGeometry loadLevel(const Game&, const std::string& wad, bool vertices, const std::function<void(const std::string&)>& progress = {});

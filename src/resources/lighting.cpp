@@ -30,7 +30,7 @@ const std::map<uint32_t, std::vector<Field>>& fields() {
 }
 std::optional<ZoneSetting> decodeZoneSetting(View d, std::string name) {
     uint32_t cls = d.at<uint32_t>(0x50); auto t = fields().find(cls); if (t == fields().end()) return {}; ZoneSetting s; s.name = std::move(name); s.kind = ZoneKind(cls); const size_t b = 0x64 + (d.at<uint32_t>(0x60) == 1 ? 4 : 0);
-    for (auto& f : t->second) { size_t size = f.type == 'c' ? 16 : f.type == 'h' ? 6 : f.type == 's' ? 8 : f.type == 'b' ? 1 : f.type == 'w' ? 2 : 4; if (d.at<uint8_t>(b + f.at + size)) continue; // the byte after a value marks it as not set
+    for (auto& f : t->second) { size_t size = f.type == 'c' ? 16 : f.type == 'h' ? 6 : f.type == 's' ? 8 : f.type == 'b' ? 1 : f.type == 'w' ? 2 : 4; if (d.at<uint8_t>(b + f.at + size) && cls != 0x76) continue; // the byte after a value marks it as not set; the game's blending of winds (0x14058D8C0) never looks at it, and nearly every wind has it on its direction
         if (f.type == 'h') { V3 v; for (size_t k = 0; k < 3; ++k) (&v.x)[k] = halfToFloat(d.at<uint16_t>(b + f.at + 2 * k)); s.colors[f.name] = v; } else if (f.type == 's') { auto o = d.at<uint32_t>(b + f.at); if (o) s.texture = d.str(b + o, 200); } else if (f.type == 'b') s.values[f.name] = d.at<uint8_t>(b + f.at); else if (f.type == 'w') s.values[f.name] = d.at<uint16_t>(b + f.at); else if (f.type == 'f') { float v = d.at<float>(b + f.at); if (!std::isfinite(v)) throw ParseError("lighting setting is not a number"); s.values[f.name] = v; } else { V3 v{d.at<float>(b + f.at), d.at<float>(b + f.at + 4), d.at<float>(b + f.at + 8)}; if (!std::isfinite(v.x + v.y + v.z)) throw ParseError("lighting setting is not a number"); s.colors[f.name] = v; } }
     return s;
 }

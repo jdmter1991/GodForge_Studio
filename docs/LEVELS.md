@@ -102,7 +102,26 @@ Particles: EFFECT_FORMATS.md.
 
 **Waves.** Invisible sheets over the water carry `heights_customrt_ps` (height) and `waterfoam_flow_customrt_ps` (foam). GodForge runs these shaders into both maps; the lake's own shader then steps along the view ray through the heights, lifts the surface by R x G x 0.45 m and writes its own depth. Ours, not the game's: 3072 x 3072 for 120 m in front of the camera (more when it is far away) instead of 10 m around the player. Inferred: alpha blending of the sheets and their order. Looked at on the Lake of Nine, not compared side by side with the running game. The other live maps, snow aside, keep their start color.
 
-Not drawn: rings around boats and swimmers, plants bending in the wind (their vertex shaders read a noise volume and settings per kind of plant, probably the 88-byte `WLP_` records of type 7; `WindAdjust` only adds the push of characters walking by; neither is used yet). The game can place local reflection probes (class 0x39), but no level does. Neighboring areas are loaded as far as video memory allows; cutscenes, enemies and sound archives are left out.
+**Plants in the wind.** A placed plant has a `WLP_<id>` record (type 7, 88 bytes: 0x50010, own id at +0x0C, then 15 values) among its prototype's children. Read from the program's code and shaders:
+
+| At | Value | At | Value | At | Value |
+|---|---|---|---|---|---|
+| +0x1C | lowSpeedDensity | +0x30 | rotationMode (u32) | +0x44 | treeMode (u32) |
+| +0x20 | highSpeedDensity | +0x34 | stretchiness | +0x48 | treeBend |
+| +0x24 | highSpeed | +0x38 | useWindAtPivot | +0x4C | treeWeightScale |
+| +0x28 | weightScale | +0x3C | swaySpring | +0x50 | treeHeight |
+| +0x2C | bend | +0x40 | swayDamping | +0x54 | treeLeafLag |
+
+- Meshes: vertex semantic 14 (TEXCOORD7, four half floats) is the offset to the point a leaf turns about, and how far it bends. Trunks have semantic 13 (TEXCOORD6, one float) instead: only how far. Parts with neither stay stiff even on a plant that moves (fallen logs). The original vertex shaders move the corners but leave the normals as they are.
+- GodForge runs the game's `windleaves_cs_820ead78` once per step for all plants of a level; it keeps 96 bytes of state and writes 160 bytes for each. The bending itself is our version of the original vertex shader code.
+- The shader's noise volume (64 x 32 x 64, random directions) is made by the program when it starts, so ours differs in its numbers, not in its kind. It drifts with the wind: offset -= wind x (1 + gusts) x time.
+- Wind: zone setting 0x76, usually in a zone of its own. The byte that marks a value as not set is ignored for it: the program's blending (0x14058D8C0) never reads it, and most winds carry it on their direction. Scripts choose among several strengths; GodForge takes the area's own, else the season's, else the one with the plainest name (guess).
+- Kratos' house: 8,381 of 20,826 placed parts move; 4 belong to an object with several records, where the first is used (guess); 160 have bend data but no record and stay still.
+- Missing: the push of characters walking by (`WindAdjust`), placed wind sources (`WND_`) and the game's small wind simulation around the player. Looked at in winter and storm, not compared side by side with the running game.
+
+Some far trees are baked onto cards whose own opacity maps hold solid triangles with straight sides; close up that shows, also in their shadows. It is in the files.
+
+Not drawn: rings around boats and swimmers. The game can place local reflection probes (class 0x39), but no level does. Neighboring areas are loaded as far as video memory allows; cutscenes, enemies and sound archives are left out.
 
 ## Not decoded
 Instance flags at +0x64, object kind 4, some mesh-decal outputs.
