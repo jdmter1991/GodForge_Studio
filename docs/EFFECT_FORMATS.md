@@ -29,7 +29,30 @@ Inferred: BlendMode 3, the sides of the box around the camera (taken along the w
 
 **Against the game:** in the winter house view size, density and color of the flakes agree by eye with a picture of the running game. There is no measured comparison, and other effects have not been compared.
 
-Not drawn: small meshes, ribbons, decal boxes, emitters on meshes and curves, single bursts started by scripts. `render-level` and the viewport count them. Transparent surfaces behind a bending particle are bent too; in the game they are not.
+Not drawn: decal boxes, emitters on meshes and curves, single bursts started by scripts. Small meshes are read but belong to such bursts: none of 779 in eight areas runs by itself. `render-level` and the viewport count them. Transparent surfaces behind a bending particle are bent too; in the game they are not.
+
+## Ribbons
+RenderType 2 uses the sprites' shaders; each particle is one row across the strip, and the simulation writes the rows of a strip one after another.
+- Flags at offset 300 of the program's record: bit 12 ribbon, 13 TessellateRibbonWidth (+0x25D), 15 SecondaryAlign 5 to 8, 16 PerParticleLifeSpan, 18 RibbonUVMode (+0x25C) is 2, 27 sorting (never for ribbons), 30 RibbonOpacityRemap (+0x14D). Offset 320 holds a random number shared by the strip.
+- 6 corners per row, 18 when the width is divided. Rows come in batches of 64; a full batch hands its last row (three for align 5 and 6) to the next one. `particlepcrepack_cs` puts the batches in order.
+- Job flags: 1 oldest batch, 2 newest, 4 sort. 8 is not traced and left off.
+
+## Small meshes
+RenderType 1: the names at +0x310 are child objects (`go` + name in lower case) with one model each; every particle picks one of them by chance. The objects are patterns, not part of the place, and are not shown (inferred).
+
+## Effects driven by an animation
+Tracks of kind 7 in an animation package change settings of an effect over time.
+- The package's table at the offset stored at 0x40 has 32 bytes per track: kind, then at +16 the node's GUID, its text read as four little-endian numbers. The clip's 24-byte states stand in the same order, with the seconds per frame at +12 and the offset of the track at +16.
+- Track: u16 setting (times 4 = offset in the record), u16 encoding, u16 keys at +8, u16 first frame at +10, u16 offset of the values at +14. Encodings 0 and 8 hold plain floats. Those with bit 0x2 are not understood; they are counted and reported (3 at the house, 9 in the hub, 41 in `stn200_lakeext`).
+- Clip flags at +0x40: 1 in the low two bits repeats, 2 plays once. Inferred from effects; not checked on walking clips.
+- A clip that plays once belongs to an event, so its last value counts. Most end with a rate of 0, which turns the effect off; braziers and glows stay on.
+
+## Particles per second
+0x63AE60: min((k x Rate [+0x4C] + ScaleRateOffset [+0xB4]) x RateModulate [+0xA0], EmissionCap [+0xC4]). k is the room of the emitter times ScaleRateBySize (+0xAC), for emitters with a volume. ScaleRateBySpeed (+0xA8) and ScaleRateByDistance (+0xB0) give nothing while the emitter stands still, unless EmitBySpeedInverseThreshold (+0xC0) is set. The offset only counts when one of these is used.
+
+The glow of loot inside closed chests (`gochestpouch*`, four alternatives per chest) is left out until a script would open them (inferred).
+
+`render-level --shots` accepts `fx=` with a part of an effect's or particle's name to draw only those.
 
 ## Export
 `export-effect` and packages write settings, curves and links under these names, unnamed values with their offset, and the whole node as hex. No `.efx` is written: nothing converts these effects to Jedi Academy's.

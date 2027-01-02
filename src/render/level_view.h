@@ -28,7 +28,7 @@ public:
     void solids(V3 lo, V3 hi, std::vector<GroundTri>& out) const;
     /// The game's collision as triangles to look at: orange stops the character, red is an invisible wall, blue stops only the camera.
     void showBodies(std::vector<V3>& corners, std::vector<uint32_t>& colors) const;
-    struct Solid { V3 lo, hi; int layer = 0; uint8_t from = 0; /* GroundTri::from */ std::string name; std::vector<V3> tris; bool barrier = false; /* an invisible wall by the game's own naming */ }; std::vector<Solid> bodies; /* the game's own collision, in level space */ bool useBodies = true;
+    struct Solid { V3 lo, hi; int layer = 0; int wall = -1; /* the layer of a wall that scripts switch */ uint8_t from = 0; /* GroundTri::from */ std::string name; std::vector<V3> tris; bool barrier = false; /* an invisible wall by the game's own naming */ }; std::vector<Solid> bodies; /* the game's own collision, in level space */ bool useBodies = true; bool stands(const Solid& s) const { return (s.layer < 0 || layers[size_t(s.layer)].shown) && (s.wall < 0 || layers[size_t(s.wall)].shown); }
     std::vector<std::string> problems; size_t placements = 0, triangles = 0, scripted = 0, lights = 0; V3 lo, hi; // box around the bulk of the visible placements
 private: const Game& game_; Renderer& r_; const Index* index_;
 };

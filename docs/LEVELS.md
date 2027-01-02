@@ -19,7 +19,11 @@ A level is one archive such as `for200_house`, `foot100_base` or `riv400_foresti
 
 With the placement matrix every vertex lies inside the stored bounding sphere. The `game` test repeats this check on `for200_house`.
 
-**Attached geometry.** With a non-zero attach ID the matrix is relative to a joint of the owning object: world = placement x joint rest x owner. The owner's scale applies to the radius too.
+**Attached geometry.** With a non-zero attach ID the matrix is relative to a joint of the owning object: world = placement x joint x owner. The owner's scale applies to the radius too.
+
+**Joints of placed objects.** The rest place of an object's first joint repeats the place of the object itself (94 to 98 % of the objects that are not at their parent's origin agree up to rounding, in four levels). Everything that hangs on joint j therefore uses rest(j) x inverse(rest(0)). That holds for child objects, collision bodies and attached geometry. Checked by eye: flames in their bowls, the eight realm towers and the ring around the temple in `cal100_hub`, trunks standing on the ground at the house.
+
+**Who owns attached geometry.** An attach ID is the same kind of number as the ID of a static object: 63 of the 145 attach IDs of `cal100_hub` are IDs of objects there, and that object is the owner. The function behind the numbers is not known. For the others GodForge takes the owner under which most pieces land within 5 cm of the object they belong to (inferred).
 
 **Painted blends.** Vertex semantic 11 reaches the pixel shader as TEXCOORD5 and mixes the layers of a material: snow over soil, moss over rock, paint over wood.
 
@@ -32,8 +36,7 @@ With the placement matrix every vertex lies inside the stored bounding sphere. T
 ## Inferred
 - Draw flags, from object names: 0x80 main view, 0x100 shadow, 0x08 reflection. The first two are applied: of some 26,000 draws in `for200_house`, 5,457 are only for the picture and 1,132 only for shadows. 0x200 (cut-out), 0x02 (vista) and 0x400 (bounced light) are guesses.
 - Models placed exactly at the origin hold world-space vertices and are versions for different points of the story.
-- If both the placement and the joint are more than 60 m from the origin, the joint is ignored. This fits the falling debris it was made for; the file does not say so.
-- For up to nine attach IDs per level more than one owner fits.
+- If no owner fits and both the placement and the joint are more than 60 m from the origin, the placement is taken as it is. This concerns 87 pieces at the house (candles, bark cups); the file does not say so.
 
 ## Light and weather
 Light comes from the level and its region's archives (`for075_lighting`, `for075_lights`, ...). Seasons are separate state objects: `fogcubes`, `snowcubes`, `stormfx`.
@@ -70,13 +73,20 @@ Light comes from the level and its region's archives (`for075_lighting`, `for075
 
 Unknown: what sets type 6 apart from type 0 (it is used for heads and limb joints). Inferred: +0x13 of the header marks a body as one of several pieces. The 112-byte records of areas are counted, not read. Type 9 (`PHY_PhysicsObject`) is a 176-byte body description.
 
+**Walls that scripts switch.** Scripts are Lua 5.2 chunks (group 0x24, type 0): two paths of 256 bytes, u32 1, then the chunk from 0x204 (header `1B4C7561 52 00 01 04 08 04 04 00`: 8-byte text lengths, numbers are floats). `src/resources/scripts.cpp` reads them as data and never runs them. Level objects are named there as `GameObjects.<name>`, in the archive as `go<name>`. `HideCollision` takes away an object's collision, `ShowCollision` brings it back: 310 such objects in 89 areas.
+
+- The flag 0x10000 at +0x64 of a placed object means that its collision starts switched off. Inferred: all six switched objects that carry it are switched on by a script, and none of the 141 that scripts only switch off has it.
+- A wall also starts off when `OnScriptLoaded`, `OnFirstStart` or `OnStart` always hides it, directly or through a function it always calls. What is done only under a condition counts as not done.
+- Each such wall is a layer, "Switched walls / name", in the state the area has on the first visit. `walls <archive>` lists them with the functions that switch them.
+- Not followed: walls found through a search (`FindSingleGOByName`), a script's own object (`thisObj`), tables of objects. They keep their collision.
+
 **Walking** in the level view uses that collision: shapes that stop the player are floors and walls, those that stop the camera hold the camera. Where the game has no floor, visible surfaces count (without plants). Level > Collision, or `render-level --collision`, draws the shapes: orange stops the character, red is an invisible wall, blue stops only the camera. Ours, not the game's: floors up to 60 degrees, steps up to 55 cm, body 32 cm in radius. Speeds are those of the clips (Kratos: walk 1.5, jog 3.0, run 4.0 m/s). Characters without such clips borrow those of Kratos by joint name, and the log says so. Where the game's Kratos stops was not compared with the running game.
 
 Inferred:
 - Which zone applies: by area number in the name, the plain one last.
 - Far scenery (`for000_sky`) hangs below the real ground where the probes are black, so it is lit by the sky alone.
 - The moving of probe lookups off the surface.
-- Surfaces whose only texture is `TX_grid_*` are placeholders; they are in a layer of their own, off at first.
+- Surfaces whose only texture is `TX_grid_*`, or whose material is the program's plain green one (`MAT_47997E0930AD7824`, no textures; used by `locator`, `pwaypoint`, `dynamicnav_root` and the like), are placeholders; they are in a layer of their own, off at first.
 
 **White balance** (0x1409D4170, 0x1409D42D0, 0x1409D3530): T. Helland's temperature approximation as linear light, adapted to D65 with the Bradford matrix. The program multiplies row vectors by that matrix as stored for column vectors, so it is applied transposed; the brightness is not renormalized. At 3200 K white becomes 0.58, 1.08, 1.58, and violet turns blue. The tone curve starts at middle grey (.18); darker values pass unchanged.
 
@@ -124,7 +134,7 @@ Some far trees are baked onto cards whose own opacity maps hold solid triangles 
 Not drawn: rings around boats and swimmers. The game can place local reflection probes (class 0x39), but no level does. Neighboring areas are loaded as far as video memory allows; cutscenes, enemies and sound archives are left out.
 
 ## Not decoded
-Instance flags at +0x64, object kind 4, some mesh-decal outputs.
+Instance flags at +0x64 other than 0x10000, object kind 4, some mesh-decal outputs.
 
 ## Export
 `export-level` writes one GLB: a group per layer, a node per placement, meshes shared between placements, finest detail. Each material is baked by its original shader. Repeating textures stay repeating; when a mesh spans several tiles, up to eight go into one image. Painted blends become the most common mix plus vertex colors measured from the original shader. Use `--radius` with `--near x,y,z` for part of a level; the Kratos house with 25 m around it is 3.2 million triangles and 260 MB.

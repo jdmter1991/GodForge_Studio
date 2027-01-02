@@ -5,7 +5,7 @@ namespace gf {
 /// How a plant answers to the wind (`WLP_…` records). Field order is that of the original windleaves shader, which reads it as it is.
 struct PlantWind { float highSpeed = 0, lowSpeedDensity = 0, highSpeedDensity = 0, weightScale = 0, bend = 1; uint32_t rotation = 0; float stretch = 0, windAtPivot = 0, spring = 0, damping = 0; uint32_t tree = 0; float treeBend = 1, treeWeight = 0, treeHeight = 100, treeLag = 0, unused = 0; }; static_assert(sizeof(PlantWind) == 64);
 PlantWind decodePlantWind(View);
-struct LevelNode { std::string name, proto; int parent = -1, joint = -1; size_t instance = 0, prototype = 0; M44 world; bool cyclic = false; };
+struct LevelNode { std::string name, proto; int parent = -1, joint = -1; size_t instance = 0, prototype = 0; M44 world; bool cyclic = false; bool collisionOff = false; /* flag 0x10000 at +0x64: its collision is off until a script switches it on (inferred) */ };
 struct LodRange { float from, to; uint16_t begin, end; }; // distances in metres; draw indices
 /// One placed object. `attach` is zero for geometry that never moves; then the matrix is world space.
 struct StaticCluster { M44 world; V3 center; float radius = 0; uint64_t attach = 0; int joint = -1; std::vector<LodRange> lods; };
