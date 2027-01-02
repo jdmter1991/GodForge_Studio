@@ -11,6 +11,7 @@ A native Windows x64 tool for looking at, studying and converting assets from th
 - **Levels** with their own lamps, sun, haze, seasons, reflections and neighboring areas. Any loaded character can walk around in them on the game's own collision, invisible walls included, and Kratos leaves a trail in the snow.
 - **Your own textures** in place of any material's color, normal or roughness map.
 - **Exports:** GLB, `.blend` and FBX through Blender, Jedi Academy player models (OpenJK, NicJK), combat move data as JSON, and lossless packages for study.
+- **Every model of the game** in one searchable list: characters and creatures first, then moving objects and the rest. The list needs the asset index, which takes about a minute to build once.
 - **Asset browser** with a searchable index, and a command line for everything.
 
 ## Download and start
@@ -30,7 +31,13 @@ Run `godforge` without arguments for every command. Examples:
     godforge render-level for200_house --out house.png
     godforge export-level for200_house --radius 25 --out house.glb
 
-Presets: `kratos`, `atreus`, `thor`, `zeus`, `youngkratos`. Any other model is addressed as `<wad> <model>`.
+Presets: `kratos`, `atreus`, `thor`, `zeus`, `youngkratos`. Any other model is addressed as `<wad> <model>`; `godforge models wolf` finds both names, and `godforge models --check` tries to load them all.
+
+### Your own textures for a character
+
+Put a project file and its images in a folder of their own under `user_textures`, for example `user_textures/zeus/zeus.godforge.json`. The program looks in the folder named by the `GODFORGE_TEXTURES` variable, in `%LOCALAPPDATA%/GodForgeStudio/user_textures`, and in `user_textures` next to the program or up to four folders above it. A character with such a set loads with it, and the Character panel gets a Textures menu to switch between Custom and Original (GoW 2018). The choice is remembered. On the command line use `--character-textures custom|original`. No textures come with the program.
+
+The easiest way to make the file is Materials > Replace color, then File > Save project. Image names may be relative to the file.
 
 ## Build it yourself
 Visual Studio 2022 with the Windows 10/11 SDK, and CMake 3.24 or newer:

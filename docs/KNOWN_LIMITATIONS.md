@@ -5,7 +5,9 @@
 - In Jedi Academy, cloth and hair move only with the original-rig profile (608 bones for Kratos), which has not been tested in a running engine. The other profiles keep them rigid.
 - Pose drivers (muscle and corrective shapes) are preserved, not evaluated.
 - Hand poses are chosen by a rule of our own, since the game picks them at run time; Thor's hammer is not attached; transparent eye layers are not drawn.
-- Helheim Zeus and young Kratos have no original color texture.
+- Enemies and other characters keep several variants, cut versions and distant versions in one model, and the game's scripts choose between them. The Variant menu sorts them by the names of their branches in the skeleton; which one a given place in the game uses is not decoded. The deer shows all its antlers at once.
+- The animals of Atreus' runic arrows and the visions in Helheim are drawn by the game only as light or smoke. They are shown in plain grey.
+- Helheim Zeus and young Kratos have no original color texture. "Original (GoW 2018)" in the Textures menu is therefore plain grey, and color comes only from a texture set of your own (README).
 - JA: see the unchecked items in JA_EXPORT.md and NICJK_COMPATIBILITY.md. A character with GOW clips and 1024 textures is about 75 MB; the default is full size, which is several times larger.
 - Reading the game from a slow disk dominates: a full Kratos package took over three minutes and about 1.3 GB.
 - Levels: waves that lift the water surface are not drawn (running water and its ripples are); of the particle effects, small meshes, ribbons and a few other kinds are missing. See LEVELS.md and EFFECT_FORMATS.md.

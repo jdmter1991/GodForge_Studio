@@ -2,7 +2,8 @@
 #include "export/ghoul2.h"
 #include "export/package.h"
 #include "export/zip.h"
-#include "index/index.h"
+#include "export/looks.h"
+#include "index/models.h"
 #include "render/scene.h"
 #include "export/surface_cut.h"
 #include "resources/lighting.h"
@@ -17,6 +18,7 @@
 #include "resources/neighbors.h"
 #include "render/scene_light.h"
 #include "export/level_export.h"
+#include <winsqlite/winsqlite3.h>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -182,4 +184,25 @@ static void cloth() {
     for (size_t n = 0; n < 0x72C; n += 7) { auto cut = d; cut.resize(n); THROWS(decodeCloth(View(cut))); } auto bad = d; bad[0x400] = 200; THROWS(decodeCloth(View(bad))); bad = d; bad[0x4C0] = 9; THROWS(decodeCloth(View(bad)));
     Skeleton sk; Bone r; r.name = "root"; r.parent = -1; sk.bones.push_back(r); for (auto& p : c.rest) { Bone b; b.name = "p"; b.parent = 0; b.world.m[3][0] = p.x; b.world.m[3][1] = p.y; b.world.m[3][2] = p.z; b.local = b.world; sk.bones.push_back(b); } bindCloth(s, sk); CHECK(s.cloths.size() == 1 && s.cloths[0].joints[3].joint == 4); Skeleton other; other.bones.push_back(r); auto t = decodeCloth(View(d)); bindCloth(t, other); CHECK(t.cloths.empty());
 }
-int main(int argc, char** argv) { std::string w = argc > 1 ? argv[1] : "unit"; int rc = 0; try { if (w == "game") rc = game(argc > 2 ? argv[2] : ""); else { views(); archives(); zips(); glm(); gla(); md3(); moves(); images(); stepsAndCuts(); lightRecords(); reflectionRecord(); loadTable(); ground(); cloth(); staticMeshes(); collisionBodies(); effects(); equipment(); motions(); } } catch (const std::exception& e) { ++gFail; printf("FAIL stopped: %s\n", e.what()); } if (rc == 77) return 77; printf("%d checks, %d failed\n", gRun, gFail); return gFail ? 1 : 0; }
+/// The list of all models: one entry each, people and animals first, taken from the archive that also holds the clips.
+static void variants() {
+    Model m; m.def.name = "troll10"; auto bone = [&](const char* n, int p) { Bone b; b.name = n; b.parent = p; m.skeleton.bones.push_back(b); return int(m.skeleton.bones.size()) - 1; }; auto part = [&](int b) { SubMesh s; s.group = int(m.mesh.parts.size()); s.bone = uint16_t(b); m.mesh.parts.push_back(s); return s.group; };
+    int root = bone("troll10", -1), zero = bone("zeroJoint", root), head = bone("JOHead1", zero), hand = bone("JOLeftWrist1", zero), a = bone("troll00_stream", root), b = bone("troll10_stream", root), body = bone("Torso", b), distant = bone("Torso_LOD1", b), cut = bone("troll10_faceDecap", b), other = bone("Torso2", a), keep = bone("variant3DecapHide", b); while (m.skeleton.bones.size() < 200) bone("filler", zero);
+    int gRoot = part(root), gHead = part(head), gHand = part(hand), gBody = part(body), gFar = part(distant), gCut = part(cut), gOther = part(other), gKeep = part(keep); auto g = buildGear(m); auto v = g.visible(); CHECK(v == std::set<int>({gRoot, gHead, gBody, gKeep})); CHECK(g.loose.count(gHand) && g.loose.count(gFar) && g.loose.count(gCut)); CHECK(g.select("variant", "00")); v = g.visible(); CHECK(v.count(gOther) && !v.count(gBody));
+    m.skeleton.bones[size_t(zero)].parent = zero; buildGear(m); /* a damaged tree must not hang */ CHECK(true);
+}
+static void modelListing() {
+    CHECK(creatureLabel("draugr00") == "Draugr"); CHECK(creatureLabel("TROLL20") == "Troll, variant 20"); CHECK(creatureLabel("deer00_luachar") == "Deer, scripted"); CHECK(creatureLabel("valkyrie").empty()); CHECK(creatureLabel("barrel_02").empty()); CHECK(creatureLabel("").empty()); CHECK(creatureLabel("00").empty());
+    auto file = fs::temp_directory_path() / "godforge_models_test.db"; fs::remove(file); { Index ix(file); CHECK(modelList(ix).empty());
+        sqlite3* db = nullptr; CHECK(sqlite3_open(utf8(file).c_str(), &db) == SQLITE_OK); const char* rows = "INSERT INTO assets(wad,entry,grp,type,size,name) VALUES('a',0,1,142,9,'MDL_rock'),('b',0,1,142,9,'MDL_door_l'),('b',1,1,114,9,'ANM_door_l'),('a',1,1,142,9,'MDL_wolf00'),('c',0,1,142,9,'MDL_wolf00'),('c',1,1,114,9,'ANM_wolf00'),('c',2,2,142,9,'MDL_other');"; CHECK(sqlite3_exec(db, rows, nullptr, nullptr, nullptr) == SQLITE_OK); sqlite3_close(db);
+        auto v = modelList(ix); CHECK(v.size() == 3); if (v.size() == 3) { CHECK(v[0].name == "wolf00" && v[0].label == "Wolf" && v[0].wad == "c" && v[0].kind == ModelKind::Creature); CHECK(v[1].name == "door_l" && v[1].kind == ModelKind::Moving); CHECK(v[2].label == "rock" && v[2].kind == ModelKind::Still); } } fs::remove(file);
+}
+static void textureSets() {
+    auto root = tmp("sets"); fs::remove_all(root); fs::create_directories(root / "b"); fs::create_directories(root / "a"); fs::create_directories(root / "c"); auto put = [](const fs::path& p, const std::string& t) { std::ofstream(p) << t; };
+    const std::string tex = R"(,"textures":[{"wad":"w","material":"MAT_1","color":"skin.png","normal":"","roughness":"C:/abs/r.png"}]})"; auto doc = [&](const char* id, const char* model) { return std::string(R"({"schema":"godforge.project/1","character":{"id":")") + id + R"(","wad":"w","model":")" + model + "\"}"; };
+    put(root / "a" / "broken.godforge.json", "{"); put(root / "b" / "x.godforge.json", doc("made-up", "m00") + tex); put(root / "b" / "other.json", doc("plain", "p00") + tex); put(root / "c" / "none.godforge.json", doc("bare", "n00") + "}");
+    std::vector<std::string> bad; auto s = findTextureSet({"made-up", "", "q", "q"}, {root / "missing", root}, &bad); CHECK(s && s->file == root / "b" / "x.godforge.json"); CHECK(bad.size() == 1);
+    if (s) { auto& t = s->project["textures"][0]; CHECK(path8(t["color"].get<std::string>()) == fs::absolute(root / "b" / "skin.png")); CHECK(t["normal"] == ""); CHECK(t["roughness"] == "C:/abs/r.png"); }
+    CHECK(findTextureSet({"m00", "", "w", "m00"}, {root}).has_value()); CHECK(!findTextureSet({"plain", "", "w", "p00"}, {root})); CHECK(!findTextureSet({"bare", "", "w", "n00"}, {root})); CHECK(!findTextureSet({"made-up", "", "w", "m00"}, {})); fs::remove_all(root);
+}
+int main(int argc, char** argv) { std::string w = argc > 1 ? argv[1] : "unit"; int rc = 0; try { if (w == "game") rc = game(argc > 2 ? argv[2] : ""); else { textureSets(); modelListing(); variants(); views(); archives(); zips(); glm(); gla(); md3(); moves(); images(); stepsAndCuts(); lightRecords(); reflectionRecord(); loadTable(); ground(); cloth(); staticMeshes(); collisionBodies(); effects(); equipment(); motions(); } } catch (const std::exception& e) { ++gFail; printf("FAIL stopped: %s\n", e.what()); } if (rc == 77) return 77; printf("%d checks, %d failed\n", gRun, gFail); return gFail ? 1 : 0; }

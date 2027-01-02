@@ -29,7 +29,7 @@ public:
     /// Lets clips of another model play here, matched by joint name. Returns how much longer this model's legs are.
     float borrow(std::shared_ptr<AnimPackage>, std::shared_ptr<Skeleton>);
     std::vector<std::shared_ptr<RenderModel>> drawList() const; void bounds(V3& lo, V3& hi) const;
-    void prepareMaterials();
+    void prepareMaterials(); void originalTexture(const std::string& wad, const std::string& material); /* without user textures; neutral characters get their plain grey surface */
     /// Cloth, hair and fur follow every clip that is played in order. A jump in time starts from a settled state, so the same call sequence gives the same result.
     PhysicsSettings physics;
     /// Fingers. Most clips hold one neutral hand and the game lays one of its hand poses over it. Automatic: the weapon grip when the hand holds something, otherwise relaxed (our choice; the game decides in its scripts).

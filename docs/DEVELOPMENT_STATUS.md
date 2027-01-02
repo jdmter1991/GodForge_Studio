@@ -1,7 +1,9 @@
-# Status, 1 January 2027
+# Status, 2 January 2027
 | Area | State |
 |---|---|
 | Kratos, Atreus, Thor, Zeus, young Kratos in the viewport | done |
+| All other models in one list | done: all 95 characters and creatures load and show a body (looked at one by one in small pictures, not compared with the game); moving objects and the rest load on demand, not yet checked one by one |
+| Own texture sets with a menu per character | done |
 | Hair, beard and fur colors | done: compared with their textures for all five characters, Mimir, 23 chest pieces and 10 tunics |
 | Armor and shields by in-game name and look, weapon rank selection | done |
 | Animations with synchronized weapons | done; hand poses chosen by our own rule |
@@ -17,7 +19,7 @@
 | Cloth, hair and fur physics | done; see PHYSICS.md for what is original and what is ours |
 
 ## Tests
-`unit`: 858 checks on synthetic data. `game`: 167 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
+`unit`: 886 checks on synthetic data. `game`: 167 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
 
 ## Visual checks
 Kept locally in `evidence/`, which git ignores because the images show game assets.
