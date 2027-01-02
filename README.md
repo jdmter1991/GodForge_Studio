@@ -1,5 +1,5 @@
 # GodForge Studio
-A native Windows x64 tool for looking at, studying and converting assets from the PC version of **God of War (2018)**. It reads your own installed copy, draws characters and levels with the game's original material shaders, plays the original animations with synchronized weapons, and exports to Blender, glTF and Jedi Academy.
+A native Windows x64 tool for looking at, studying and converting assets from the PC version of **God of War (2018)**. It reads your own installed copy, draws characters and levels with the game's original material shaders, plays the original animations with synchronized weapons and their effects, and exports to Blender, glTF and Jedi Academy.
 
 > **No game data is included.** You need a legally obtained installation. The game folder is only ever read, never changed. Do not redistribute exported assets. This is an unofficial fan project, not affiliated with or endorsed by Sony Interactive Entertainment, Santa Monica Studio, Lucasfilm or Raven Software.
 

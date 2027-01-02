@@ -5,7 +5,8 @@
 - In Jedi Academy, cloth and hair move only with the original-rig profile (608 bones for Kratos), which has not been tested in a running engine. The other profiles keep them rigid.
 - The joints of armor, straps and muscles are driven by the game's own node graph (RIG_NODES.md), not compared with the running game. The same graph brings out the face wrinkles; exported maps show the face at rest.
 - Meshes change shape point by point with pose and expression (MESH_SHAPES.md). Exports hold the resting mesh without these shapes; not compared with the running game.
-- Hand poses are chosen by a rule of our own, since the game picks them at run time; Thor's hammer is not attached; transparent eye layers are not drawn.
+- Hand poses are chosen by a rule of our own, since the game picks them at run time; transparent eye layers are not drawn.
+- Weapons: the blades' chain streaks, fire and glow along the chains are not drawn, and only Kratos's moves play effects, in the studio view but not while walking in a level. Strength of heat haze was not compared with the running game. See WEAPON_SYSTEM.md.
 - Enemies and other characters keep several variants, cut versions and distant versions in one model, and the game's scripts choose between them. The Variant menu sorts them by the names of their branches in the skeleton; which one a given place in the game uses is not decoded. The deer shows all its antlers at once.
 - The animals of Atreus' runic arrows and the visions in Helheim are drawn by the game only as light or smoke. They are shown in plain grey.
 - Helheim Zeus and young Kratos have no original color texture. "Original (GoW 2018)" in the Textures menu is therefore plain grey, and color comes only from a texture set of your own (README).

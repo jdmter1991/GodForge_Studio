@@ -8,7 +8,7 @@
 | Armor and shields by in-game name and look, weapon rank selection | done |
 | Animations with synchronized weapons | done; hand poses chosen by our own rule |
 | Move data | moves, follow-ups, events, timing done; damage and hit windows blocked |
-| Effects | graph and textures done; parameters blocked |
+| Effects | level effects, Kratos's weapon effects and the streak of the axe drawn with the original shaders; see EFFECT_FORMATS.md and WEAPON_SYSTEM.md for what is missing |
 | Blender export | done |
 | Jedi Academy export | own-proportions profile runs in NicJK; the others pass file checks only |
 | Lossless package | done, tamper check tested |

@@ -64,6 +64,8 @@ Gear buildGear(const Model& m, const Wad* w) {
         else if (std::regex_match(n, k, bstring)) b.add("string", "Bowstring", true, k[1], "String " + k[1].str(), g);
         else if (n.find("bowstring_stream") != std::string::npos) b.add("string", "Bowstring", true, "bifrost", "Bifrost", g);
         else if (n == root || std::regex_search(n, face) || n == "armwraps" || n == "legsmesh1" || (m.skeleton.bones.size() < 200)) b.g.base.insert(g);
+        else if ([&] { // labelled only with a joint that carries a weapon's resting place (JO...Holster1): the holder itself, such as the snake on Kratos's back
+            static const std::regex rest(R"(^jo[a-z]+holster\d+$)"); auto& B = m.skeleton.bones; for (auto& x : B) if (x.parent >= 0 && size_t(x.parent) < B.size() && lower(B[size_t(x.parent)].name) == n && std::regex_match(lower(x.name), rest)) return true; return false; }()) b.g.base.insert(g);
         else b.g.loose[g] = raw; }
     for (auto& s : b.g.slots) { std::stable_sort(s.options.begin(), s.options.end(), [](auto& x, auto& y) { return x.id < y.id; }); for (auto& o : s.options) std::sort(o.groups.begin(), o.groups.end()); }
     auto def = [&](const char* s, const char* o) { b.g.select(s, o); };

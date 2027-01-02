@@ -56,7 +56,7 @@ float D(float a,float nh){float a2=a*a;float d=nh*nh*(a2-1)+1;return a2/(PI*d*d+
 // Studio surroundings with a picture of each of the three lights; seen: how much of each one reaches the point.
 float3 env(float3 d,float r,float3 seen){float up=d.y*.5+.5;float3 sky=lerp(float3(.16,.15,.14),float3(.62,.68,.78),smoothstep(0,1,up)); float k=lerp(28,2.5,r); float3 sb=0; sb+=float3(1.15,1.08,1)*5*seen.x*pow(saturate(dot(d,keyDir.xyz)),k); sb+=float3(.8,.9,1.1)*2.6*seen.y*pow(saturate(dot(d,fillDir.xyz)),k); sb+=float3(1,1,1.1)*3*seen.z*pow(saturate(dot(d,rimDir.xyz)),k); return sky+sb*lerp(1,.32,r);}
 float2 envBrdf(float r,float nv){float4 c0=float4(-1,-.0275,-.572,.022),c1=float4(1,.0425,1.04,-.04);float4 q=r*c0+c1;float a=min(q.x*q.x,exp2(-9.28*nv))*q.x+q.y;return float2(-1.04,1.04)*a+q.zw;}
-float3 aces(float3 x){return saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14));} float3 toS(float3 c){return c<.0031308?c*12.92:1.055*pow(max(c,1e-6),1/2.4)-.055;}
+float3 tone(float3 x){float m=max(max(x.r,max(x.g,x.b)),1e-6);return x*1.45/pow(1+pow(1.45*m,2.5),.4);}/* like the game's curve: dark values pass, only bright ones bend, by the strongest channel. A film curve per channel made dark hair too black and redder than its texture */ float3 toS(float3 c){return c<.0031308?c*12.92:1.055*pow(max(c,1e-6),1/2.4)-.055;}
 float3 hash3(uint n){n=(n<<13)^n;uint3 k=uint3(n,n*16807,n*48271);k=(k*(k*k*15731+789221)+1376312589)&0x7fffffff;return float3(k)/2147483648.0*.75+.25;}
 float shadowIn(Texture2D<float> t,float4x4 m,float3 w,float nl){if(!mode.y)return 1;float4 p=mul(float4(w,1),m);float2 u=p.xy*float2(.5,-.5)+.5;float s=0;for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++)s+=t.SampleCmpLevelZero(sc,u+float2(x,y)*1.25/2048,p.z-.0012-.002*(1-nl));return s/25;}
 float shadow(float3 w,float nl){return shadowIn(Sh,shadowVP,w,nl);}
@@ -66,12 +66,13 @@ float through(float3 w){return mode.y?thick(Sh,shadowVP,w):0;}
 // Screen-space ambient shadowing after the game's own pass (ssao_ao_cs, ground-truth AO) with the settings its program starts with: radius .33 m, kept
 // between 15% and 50% of the picture's height, four steps per direction. The game spreads directions over frames and pixels and blurs; here they are averaged.
 float3 posAt(float2 u,float d){float4 h=mul(float4(u*float2(2,-2)+float2(-1,1),d,1),invVP);return h.xyz/h.w;}
-float ssao(int3 p,float2 uv,float d,float3 N,float3 V){uint W,H;D0.GetDimensions(W,H);float3 P=posAt(uv,d),X=posAt(uv+float2(.05,0),d)-P,Y=posAt(uv-float2(0,.05),d)-P;float tall=length(Y)*20,asp=length(Y)/length(X);X=normalize(X);Y=normalize(Y);
+// open_: where most of the free space lies, bent four times as far as its middle (the program's setting at 0x1411892D4).
+float ssao(int3 p,float2 uv,float d,float3 N,float3 V,out float3 open_){open_=0;uint W,H;D0.GetDimensions(W,H);float3 P=posAt(uv,d),X=posAt(uv+float2(.05,0),d)-P,Y=posAt(uv-float2(0,.05),d)-P;float tall=length(Y)*20,asp=length(Y)/length(X);X=normalize(X);Y=normalize(Y);
  float R=clamp(.33/tall,.15,.5),inv=1/(R*tall);P+=V*.002*length(eye.xyz-P)*(eye.w>0?0:1);float nz=(((p.x+p.y)&3)*4+(p.x&3))/16.+frac(misc.w*.618034),jt=frac(((p.y-p.x)&3)*.25+frac(misc.w*.754878));float occ=0;
  for(int k=0;k<2;k++){float a=(frac(nz)+k)*.5*PI;float3 b=X*cos(a)+Y*sin(a),S=normalize(cross(V,b)),T=cross(S,V),Q=N-S*dot(S,N);float g=acos(clamp(dot(V,Q)/max(length(Q),1e-4),-1,1))*(dot(T,N)<0?-1:1);float2 h0=float2(cos(g+PI/2),cos(g-PI/2)),h=h0,s2=float2(dot(T,X)*asp,-dot(T,Y))*R;
   for(int i=0;i<4;i++){float t=pow((i+jt)*.25,1.5)+.005;for(int q=0;q<2;q++){float2 u=uv+(q?-s2:s2)*t;if(any(u<=0)||any(u>=1))continue;int2 c=int2(u*float2(W,H));float dd=D0.Load(int3(c,0));if(dd>=1)continue;float3 v=posAt((c+.5)/float2(W,H),dd)-P;float l=length(v);float w=saturate(l*inv);w=1-w*w;float s0=q?h0.y:h0.x,e=lerp(s0,max(s0,dot(V,v)/max(l,1e-6)),w)-(q?h.y:h.x);e=e<0?e*w*.01:e;h+=q?float2(0,e):float2(e,0);}}
-  occ+=(h.x+h.y)*.25;}
- return saturate(1-occ);}
+  occ+=(h.x+h.y)*.25;float2 a2=acos(clamp(h,-1,1));float th=clamp(((a2.x-a2.y)*.5-g)*4,-PI/2,PI/2)+g;open_+=(V*cos(th)+T*sin(th))*length(Q)+S*dot(S,N);}
+ open_=normalize(open_+N*1e-4);return saturate(1-occ);}
 // Light bouncing inside a shadowed hollow takes on the surface's color (reflection_cs).
 float3 bounce(float v,float3 a){return saturate(max(v,((v*(2.0404*a-.3324)-4.7951*a+.6417)*v+2.7552*a+.6903)*v));}
 // What one light adds, after the game's own deferred light shader (forwardplusdeferred_ps, see docs/SHADER_RESEARCH.md): a light edge softened by how much
@@ -106,6 +107,15 @@ void light(inout Lit o_,float3 L,float3 c,Surf s,float wide,float sh,float depth
  // The painted glint of eyes: a direction stored with the surface.
  if(!sc&&s.sm!=5&&s.sm!=6&&s.e.w<0&&nl0>=.1){float3 v=float3(8*s.e.x-4,8*s.e.y-4,4-8*s.e.z);float l=length(v);if(l>1e-4)sp+=l*PI*pow(saturate(dot(v/l,H)),128);}
  o_.df+=c/PI*df;o_.sp+=c/PI*sp*min(sh,s.occ);}
+// Short shadows found in the picture itself, for every light that throws shadows (forwardplusshadowsresolve_cs): eight steps of two pixels towards the
+// light, which wanders in a narrow cone. Something up to 10 cm in front of the ray covers the point. This is what lets strands of hair shade each other.
+// Surface flag 8 receives these shadows; flag 16 throws them (inferred: the game keeps that in the lowest bit of its depth, which brows and the bow lack).
+float contact(int3 p,float2 uv,float d,float3 N,float3 L,float4x4 vp){float nl=dot(N,L);if(!mode.w||(uint(round(G0.Load(p).w*255))&8)==0||nl<=.01)return 1;float2 size;D0.GetDimensions(size.x,size.y);float z=viewZ(uv,d);if(z<.1||z>75||any(uv<.002)||any(uv>.998))return 1;
+ float n0=frac(52.9829189*frac(dot(p.xy+5.588238*misc.w,float2(.06711056,.00583715)))),n1=frac(n0*7.31+misc.w*.5698403),k=saturate(8*nl)*.15;float3 T=normalize(cross(abs(L.y)<.99?float3(0,1,0):float3(1,0,0),L)),B=cross(L,T);L=normalize(L*(1-k)+(T*cos(6.2831853*n0)+B*sin(6.2831853*n0))*k*n1);
+ float4 q=mul(float4(L,0),vp);float2 c=uv*float2(2,-2)+float2(-1,1);float3 v=float3((q.xy-c*q.w)*float2(.5,-.5),-q.w/z)/z;v/=max(max(abs(v.x)*size.x,abs(v.y)*size.y),1e-9);float3 o=float3(uv,1/z)+v*(1+2*n0);float2 e=abs(uv-.5);float rim=1-saturate((1-2*(max(e.x,e.y)+.002))*250);
+ for(int i=0;i<8;i++){float3 a=o+v*2*i;int3 t=int3(clamp(a.xy*size,0,size-1),0);float s=D0.Load(t);if(s>=1||(uint(round(G0.Load(t).w*255))&16)==0)continue;float r=viewZ((t.xy+.5)/size,s)*a.z,w=1-.1*a.z;if(r>=min(w,.999)&&r<=max(w,.999))return rim;}return 1;}
+// A covered point of skin counts as lying deep inside.
+float covered(float depth,float c){return max(depth,4*(1-c)*(1-c));}
 // Light from all around (reflection_cs). flat.x scales the even part of the light and flat.y the part with a direction, by roughness and angle; n bends towards the eye.
 float2 around(inout float3 n,float3 v,float r){float x=1-saturate(dot(n,v));n=normalize(lerp(n,v,max(x*.3775+.1372*r-.2988,0)));x=max(x,.5637);float e=(.6502-1.0803*r)*x+.3067*r+.0913+x*x*(1.0632*r-.5993);return float2(e,e*1.1564);}
 float3 mirrorDir(float3 n,float3 v,float r){return normalize(lerp(reflect(-v,n),n,r*max(r*r,.001)));}
@@ -120,14 +130,15 @@ inline const char* kReadSurface = R"( float4 a=A0.Load(p),b=A1.Load(p+int3(1,0,0
  float3 N=normalize(n4.xyz*2-1);float r=saturate(1-g.z);float ao=g.x;float metal=saturate(a.z);uint fl=uint(round(g.w*255));int sm=fl>>5;bool em=(fl&2)!=0;float f=.16*saturate(a.w)*saturate(a.w);float f90=saturate(50*f);float3 f0=lerp(f.xxx,alb*f90,metal);if(sm==6){float3 h=alb*(1-metal);f0*=h/max(max(h.r,max(h.g,h.b)),1e-5);}if(sm==7)f0*=e.rgb;float3 T=normalize(e.xyz*2-1+1e-5);float sss=scatters(sm)?max(e.r,max(e.g,e.b)):0;float3 emi=em?e.rgb*misc.x:0;
 )";
 // Every studio light throws a shadow. Without one it would shine through the head and light the wet inside of a mouth.
-inline const char* kResolveMain = R"(Texture2D<float> ShFill:register(t11);Texture2D<float> ShRim:register(t12);cbuffer Studio:register(b3){float4x4 fillVP,rimVP;};
+inline const char* kResolveMain = R"(Texture2D<float> ShFill:register(t11);Texture2D<float> ShRim:register(t12);cbuffer Studio:register(b3){float4x4 fillVP,rimVP,seenVP;};
 LitOut main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0){int3 p=int3(pos.xy,0);float d=D0.Load(p);if(d>=1){float v=saturate(1-length(uv-.5)*.75);return plain(float4(toS(bg.rgb*lerp(.55,1.15,v)),bg.a));}
-@SURFACE@ if(mode.x==1)return plain(float4(toS(alb),1));if(mode.x==2)return plain(float4(N*.5+.5,1));if(mode.x==3)return plain(float4(r.xxx,1));if(mode.x==4)return plain(float4(toS(f0),1));if(mode.x==5)return plain(float4(metal.xxx,1));if(mode.x==6)return plain(float4(ao.xxx,1));if(mode.x==7)return plain(float4(toS(aces(emi)),1));if(mode.x==8)return plain(float4(sss.xxx,1));if(mode.x==9)return plain(float4(hash3(sm*7+3),1));
+@SURFACE@ if(mode.x==1)return plain(float4(toS(alb),1));if(mode.x==2)return plain(float4(N*.5+.5,1));if(mode.x==3)return plain(float4(r.xxx,1));if(mode.x==4)return plain(float4(toS(f0),1));if(mode.x==5)return plain(float4(metal.xxx,1));if(mode.x==6)return plain(float4(ao.xxx,1));if(mode.x==7)return plain(float4(toS(tone(emi)),1));if(mode.x==8)return plain(float4(sss.xxx,1));if(mode.x==9)return plain(float4(hash3(sm*7+3),1));
  if(mode.x>=10)return plain(float4(e.rgb*(saturate(dot(N,normalize(eye.xyz)))*.6+.4),1));
- float4 h=mul(float4(uv*float2(2,-2)+float2(-1,1),d,1),invVP);float3 w=h.xyz/h.w;float3 Vv=normalize(eye.xyz-w);if(eye.w>0)Vv=normalize(rimDir.w>0?float3(0,0,1):Vv);float ao0=ao;if(mode.z)ao=min(ao,ssao(p,uv,d,N,Vv));float sh=shadow(w,saturate(dot(N,keyDir.xyz)));float3 dalb=alb*(1-metal);float nv=saturate(dot(N,Vv)),so=openSpec(nv,ao0,1-r),sa=openSpec(nv,ao,1-r);
+ float4 h=mul(float4(uv*float2(2,-2)+float2(-1,1),d,1),invVP);float3 w=h.xyz/h.w;float3 Vv=normalize(eye.xyz-w);if(eye.w>0)Vv=normalize(rimDir.w>0?float3(0,0,1):Vv);float ao0=ao;float3 open_;if(mode.z)ao=min(ao,ssao(p,uv,d,N,Vv,open_));float sh=shadow(w,saturate(dot(N,keyDir.xyz)));float3 dalb=alb*(1-metal);float nv=saturate(dot(N,Vv)),so=openSpec(nv,ao0,1-r),sa=openSpec(nv,ao,1-r);
  Surf S={N,Vv,T,dalb,f0,f90,1-r,g.y,.95+.05*saturate(n4.w),sm==5||sm==6?1-.99*saturate(e.w):1,so,sm,(fl&4)!=0,e};
- Lit l=(Lit)0;light(l,keyDir.xyz,float3(1,.96,.9)*inten.x*PI*.55,S,0,sh,scatters(sm)?through(w):0);
- bool thin=scatters(sm)&&mode.y;float3 seen=float3(sh,shadowIn(ShFill,fillVP,w,saturate(dot(N,fillDir.xyz))),shadowIn(ShRim,rimVP,w,saturate(dot(N,rimDir.xyz))));light(l,fillDir.xyz,float3(.75,.85,1)*inten.y*PI*.55,S,0,seen.y,thin?thick(ShFill,fillVP,w):0);light(l,rimDir.xyz,float3(.9,.95,1)*inten.z*PI*.55,S,0,seen.z,thin?thick(ShRim,rimVP,w):0);
+ float3 ct=float3(contact(p,uv,d,N,keyDir.xyz,seenVP),contact(p,uv,d,N,fillDir.xyz,seenVP),contact(p,uv,d,N,rimDir.xyz,seenVP));bool deep=scatters(sm)&&mode.y;
+ Lit l=(Lit)0;light(l,keyDir.xyz,float3(1,.96,.9)*inten.x*PI*.55,S,0,sh*ct.x,deep?covered(through(w),ct.x):0);
+ bool thin=scatters(sm)&&mode.y;float3 seen=float3(sh,shadowIn(ShFill,fillVP,w,saturate(dot(N,fillDir.xyz))),shadowIn(ShRim,rimVP,w,saturate(dot(N,rimDir.xyz))));light(l,fillDir.xyz,float3(.75,.85,1)*inten.y*PI*.55,S,0,seen.y*ct.y,thin?covered(thick(ShFill,fillVP,w),ct.y):0);light(l,rimDir.xyz,float3(.9,.95,1)*inten.z*PI*.55,S,0,seen.z*ct.z,thin?covered(thick(ShRim,rimVP,w),ct.z):0);
  float3 R=mirrorDir(N,Vv,r),Nd=N;float2 br=envBrdf(r,nv),fl2=around(Nd,Vv,r);float3 irr=env(Nd,1,1)*.62*fl2.x/.282095;l.df+=inten.w*irr*bounce(ao,dalb);l.sp+=inten.w*env(R,r,seen)*(f0*br.x+br.y*f90)*fuzzAround(g.y,nv,1-r)*sa;return litOut(l,emi,dalb,sm,e,viewZ(uv,d));}
 )";
 
@@ -162,20 +173,23 @@ int lampFace(SL l,float3 v){if(l.type!=1)return l.shadow;float3 a=abs(v);/* v: t
 float3 skyAround(float4 o,float3 n,float2 k){float4 s[3];for(int i=0;i<3;i++)s[i]=float4(envSH[0][i],envSH[1][i],envSH[2][i]*envR.x-envSH[3][i]*envR.y,envSH[3][i]*envR.x+envSH[2][i]*envR.y);
  float3 c;float4 b=float4(k.x,n.yzx*k.y);for(int j=0;j<3;j++)c[j]=.282095*(b.x*dot(o,s[j])+dot(b.yzw,o.x*s[j].yzw+o.yzw*s[j].x));return max(c,0)*envT.rgb;}
 Texture2D Mir:register(t31);cbuffer Sr:register(b2){float4x4 vpM,pastM;float4 sr;/* strength, lowest gloss, border, thickness */float4 sr2;/* steps, pixels per step */};
+// What a probe sees of the sky times the cone left open by what the picture shows nearby (reflection_cs with g_enableSSDO_AO, which the program switches on
+// with ambient shadows). Roots of hair lose the sky this way as well, besides their plain occlusion.
+float4 skySeen(float4 o,float3 b,float a){if(!mode.z)return o;float k=(1-a)*1.5-.5;float4 c=float4(1.772454*(1-k),b.yzx*(.767495*(1-k*k)));return .282095*float4(dot(c,o),c.yzw*o.x+c.x*o.yzw);}
 float3 worldAt(float2 uv,float d){float4 h=mul(float4(uv*float2(2,-2)+float2(-1,1),d,1),invVP);return h.xyz/h.w;}
 )";
 inline const char* kSceneMain = R"(
 LitOut main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0){int3 p=int3(pos.xy,0);float d=D0.Load(p);if(d>=1)return plain(float4(cnt.w?envEval(normalize(worldAt(uv,.5)-eye.xyz),1)*envT.rgb:bg.rgb,1));
 @SURFACE@
- float3 w=worldAt(uv,d),Vv=normalize(eye.xyz-w),dalb=alb*(1-metal),R=mirrorDir(N,Vv,r);Lit q3=(Lit)0;float ao0=ao;if(mode.z)ao=min(ao,ssao(p,uv,d,N,Vv));float nv=saturate(dot(N,Vv)),so=openSpec(nv,ao0,1-r),sa=openSpec(nv,ao,1-r);
+ float3 w=worldAt(uv,d),Vv=normalize(eye.xyz-w),dalb=alb*(1-metal),R=mirrorDir(N,Vv,r);Lit q3=(Lit)0;float ao0=ao,far=1;float3 open_=N;if(mode.z){far=ssao(p,uv,d,N,Vv,open_);ao=min(ao,far);}float nv=saturate(dot(N,Vv)),so=openSpec(nv,ao0,1-r),sa=so;if(mode.z){float t=1-saturate((1-far-saturate(dot(R,open_)))*2);sa=min(so,lerp(t,far,r*max(r*r,.001)));}
  Surf S={N,Vv,T,dalb,f0,f90,1-r,g.y,.95+.05*saturate(n4.w),sm==5||sm==6?1-.99*saturate(e.w):1,so,sm,(fl&4)!=0,e};
- if(sunC.w>0){float s=dot(N,sunD.xyz)>-.4?sunShadow(w,N):0;light(q3,sunD.xyz,sunC.rgb,S,0,s,scatters(sm)?sunThrough(w):0);}
+ if(sunC.w>0){float s=dot(N,sunD.xyz)>-.4?sunShadow(w,N):0;float ct=s>.01?contact(p,uv,d,N,sunD.xyz,vpM):1;light(q3,sunD.xyz,sunC.rgb,S,0,s*ct,scatters(sm)?covered(sunThrough(w),ct):0);}
  float3 fill=1;for(int i=0;i<cnt.x;i++){SL l=Ls[i];float3 v=l.pos-w;float d2=dot(v,v);if(l.type==3){fill*=lerp(l.color,1,saturate(sqrt(d2)*l.falloff));continue;}
   float win=saturate(1-d2*d2*l.falloff);if(win<=0)continue;v*=rsqrt(max(d2,1e-8));float t=1;if(l.type==0){t=saturate((saturate(dot(l.dir,v))-l.outer)*l.rcp);t*=t*(3-2*t);if(t<=0)continue;}
-  float solid=6.283185*(1-1/sqrt(l.r2/max(d2-l.r2,.001)+1));float2 sh=l.shadow>=0?lampShadow(lampFace(l,v),w,pos.xy,scatters(sm)):float2(1,0);light(q3,v,l.color*(solid*win*win*t),S,acos(saturate(1-solid*.159155))/PI,sh.x,sh.y);}
- float4 c0,c1,c2,c3;float3 irr,rad,Nd=N;float2 fl2=around(Nd,Vv,r);float3 skyR=envEval(R,1)*envT.rgb;
- if(Far.Load(p)!=d&&probes(w,(fl&1)?0:N,c0,c1,c2,c3)){float4 b=float4(fl2.x,Nd.yzx*fl2.y),q2=basis(R,1);irr=max(b.x*c0.rgb+b.y*c1.rgb+b.z*c2.rgb+b.w*c3.rgb,0)+skyAround(float4(c0.a,c1.a,c2.a,c3.a),Nd,fl2);rad=max(q2.x*c0.rgb+q2.y*c1.rgb+q2.z*c2.rgb+q2.w*c3.rgb,0)+skyR*saturate(dot(q2,float4(c0.a,c1.a,c2.a,c3.a)));}
- else{float2 o=envR.z*lerp(1,float2(N.y,R.y)*.5+.5,envR.w);irr=skyAround(float4(3.544908,0,0,0),Nd,fl2)*o.x;rad=skyR*o.y;}
+  float solid=6.283185*(1-1/sqrt(l.r2/max(d2-l.r2,.001)+1));float2 sh=l.shadow>=0?lampShadow(lampFace(l,v),w,pos.xy,scatters(sm)):float2(1,0);if(l.shadow>=0&&sh.x>.01&&(sm<2||sm>4)){float ct=contact(p,uv,d,N,v,vpM);sh.x*=ct;if(sm==1)sh.y=covered(sh.y,ct);}light(q3,v,l.color*(solid*win*win*t),S,acos(saturate(1-solid*.159155))/PI,sh.x,sh.y);}
+ float4 c0,c1,c2,c3,sky;float3 irr,rad,Nd=N;float2 fl2=around(Nd,Vv,r);float3 skyR=envEval(R,1)*envT.rgb;
+ if(Far.Load(p)!=d&&probes(w,(fl&1)?0:N,c0,c1,c2,c3)){float4 b=float4(fl2.x,Nd.yzx*fl2.y),q2=basis(R,1);sky=skySeen(float4(c0.a,c1.a,c2.a,c3.a),open_,far);irr=max(b.x*c0.rgb+b.y*c1.rgb+b.z*c2.rgb+b.w*c3.rgb,0)+skyAround(sky,Nd,fl2);rad=max(q2.x*c0.rgb+q2.y*c1.rgb+q2.z*c2.rgb+q2.w*c3.rgb,0)+skyR*saturate(dot(q2,sky));}
+ else{float2 o=envR.z*lerp(1,float2(N.y,R.y)*.5+.5,envR.w);sky=skySeen(float4(3.544908,0,0,0),open_,far);irr=skyAround(sky,Nd,fl2)*o.x;rad=skyR*o.y*saturate(dot(basis(R,1),sky));}
  float2 br=envBrdf(r,nv);float3 spec=cnt.w?Env.SampleLevel(ls,envDir(R),r*max(envT.w-3,0)).rgb/max(envEval(R,1),.02):1;
  float3 around_=min(spec,16)*rad*sa;
  if(sr.x>0){float4 m=Mir.Load(p);float2 e2=abs(uv*2-1);float b=sr.z,k=b*(b-1),edge=max(e2.x,e2.y);k=k==0?-1e5:1/k;edge=smoothstep(0,1,saturate(edge*k+(b*b-1)*k));/* nearer to the rim than the border fades out */
@@ -203,8 +217,8 @@ float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{int3 q=int3(p.xy
 )";
 /// Puts light, color and the rest together; the studio view also leaves for the screen here.
 inline const char* kJoinPs = R"(Texture2D K:register(t0);Texture2D I:register(t1);Texture2D A:register(t2);cbuffer C:register(b0){float4 k;};
-float3 aces(float3 x){return saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14));} float3 toS(float3 c){return c<.0031308?c*12.92:1.055*pow(max(c,1e-6),1/2.4)-.055;}
-float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{int3 q=int3(p.xy,0);float4 c=K.Load(q),i=I.Load(q);if(i.w==0)return c;c.rgb+=i.rgb*A.Load(q).rgb;if(k.y>0)c.rgb=toS(aces(c.rgb*k.x));return c;}
+float3 tone(float3 x){float m=max(max(x.r,max(x.g,x.b)),1e-6);return x*1.45/pow(1+pow(1.45*m,2.5),.4);}/* like the game's curve: dark values pass, only bright ones bend, by the strongest channel. A film curve per channel made dark hair too black and redder than its texture */ float3 toS(float3 c){return c<.0031308?c*12.92:1.055*pow(max(c,1e-6),1/2.4)-.055;}
+float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{int3 q=int3(p.xy,0);float4 c=K.Load(q),i=I.Load(q);if(i.w==0)return c;c.rgb+=i.rgb*A.Load(q).rgb;if(k.y>0)c.rgb=toS(tone(c.rgb*k.x));return c;}
 )";
 /// The mist as the game computes it (volumetric_fog_density_cs, _lighting_cs, _integrate_cs): cells in front of the camera, deeper with the distance.
 /// Every cell gathers the sun, the lamps and the probes evenly from all sides; then each row is summed from front to back. Densities count in halvings.
@@ -244,12 +258,12 @@ float4 main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{float d=D0.Loa
 inline const char* kLumaPs = R"(Texture2D H:register(t0);SamplerState s:register(s1);float main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{return log2(max(dot(H.SampleLevel(s,uv,0).rgb,float3(.2126,.7152,.0722)),1e-4));})";
 // Water drops and heat bend the picture behind them (the InputRefraction part of posteffectscombined_fullres): offsets and depths are summed per pixel,
 // z counts the drops as -1 on every other pixel. The longest of four bends that does not fetch something in front of the drop is used. The game shifts
-// the four steps by a noise picture over time; here four even shifts are averaged.
+// the four steps by a noise picture over time; here sixteen even shifts are averaged.
 inline const char* kBendPs = R"(Texture2D H:register(t0);Texture2D B:register(t1);Texture2D<float> Z:register(t2);SamplerState s:register(s1);
 bool behind(float2 uv,float d){uint w,h;Z.GetDimensions(w,h);int2 p=clamp(int2(uv*float2(w,h)),0,int2(w,h)-1);return Z.Load(int3(p,0))>=d;}
 float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD0):SV_Target{float4 b=B.Load(int3(p.xy,0));float2 o=b.xy*float2(1,-1);if(dot(o,o)==0)return float4(H.Load(int3(p.xy,0)).rgb,1);
  int2 q=int2(p.xy);uint w,h;B.GetDimensions(w,h);float n=0;for(int k=0;k<4;++k)n=min(n,B.Load(int3(min(q+int2(k&1,k>>1),int2(w,h)-1),0)).z);float d=b.w/max(-n,1);float3 c=0;
- for(int j=0;j<4;++j){float r=(j+.5)/16,a=0;for(int i=3;i>=0;--i){float f=i*.25+r;if(behind(uv+o*f,d)){a=f;break;}}c+=H.SampleLevel(s,uv+o*a,0).rgb*.25;}return float4(c,1);})";
+ for(int j=0;j<16;++j){float r=(j+.5)/64,a=0;for(int i=3;i>=0;--i){float f=i*.25+r;if(behind(uv+o*f,d)){a=f;break;}}c+=H.SampleLevel(s,uv+o*a,0).rgb/16;}return float4(c,1);})";
 // The game's bloom (posteffectscombined_halfres, bloom_cs and 0x1404135D0, which fills their constants). Bright places are picked from
 // the exposed picture at a quarter of its size, each group of four weighted by 1/(1+brightest) so that single sparks do not flicker; a narrow
 // blur runs at that size, a wide one at half of it. The blur radii are in pixels of a 1920x1080 picture.

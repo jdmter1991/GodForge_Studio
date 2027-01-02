@@ -6,12 +6,12 @@ Decoded G-buffer:
 | 0 | square-root YCoCg color in xy (chroma alternates per pixel, bias .498039), z metalness, w = sqrt(F0 / .16) |
 | 1 | normal |
 | 2 | x AO, z = 1 - roughness, w = flags; the top three bits are the shading model |
-| 3 | glow or scatter; the strand direction for hair |
+| 3 | glow or scatter; the strand direction for hair. Glow carries the factor 2^(0.9 x cameraAmbientExposure), see EFFECT_FORMATS.md |
 | 4 | motion |
 
 What one light adds follows the game's own deferred light shader (below). The studio's three lamps and its surroundings are GodForge's own. All three lamps throw shadows, and the picture of each lamp in the surroundings is hidden where its shadow falls: otherwise they shine through the head and wet surfaces, such as the inside of a mouth, look lit from within. Exposure 0.62 makes a surface facing the lights show close to its texture color.
 
-Average color of the hair pixels in the default three-quarter view, lit against texture (sRGB):
+Averages from before the two sections below (contact shadows, open direction); average color of the hair pixels in the default three-quarter view, lit against texture (sRGB):
 
 | Character | Texture | Lit |
 |---|---|---|
@@ -45,6 +45,13 @@ Read from `forwardplusdeferred_ps` and `forwardplusdeferredcompute_cs`.
 - `reflection_cs` takes the smaller of this value and the material's AO, then the paper's colored bounce (constants 2.0404, -0.3324, -4.7951, 0.6417, 2.7552, 0.6903).
 - Zone setting 0x2A overrides it: strength +0x48, radius +0x50, exponent +0x58. All seven found set the strength to 0, which switches the effect off there.
 - GodForge averages two directions per sample and does not blur. Capsule shadows are not done. Screen-space reflections: LEVELS.md.
+- **Open direction**: the shader also finds where the open side lies (strength 4, falloff 0.5) and `ssao_blur_cs` stores it with the length of the smoothed value. `reflection_cs` uses only the part of the surroundings on that side, for even and mirrored light: k = 1.5 (1 - length) - 0.5; weights 1.772454 (1 - k) and 0.767495 (1 - k^2). Without it beards were too light and looked see-through.
+
+## Contact shadows
+`forwardplusshadowsresolve_cs`, for every light: 8 steps of 2 pixels towards the light in the depth picture, thickness 0.1 m, from 0.1 to 75 m. Flag 8 of target 2 marks surfaces that receive them, the lowest bit of the depth those that cast them (inferred: flag 16). Taken as given: screen scale 1, no fading.
+
+## Studio tone curve
+GodForge's own, for the studio view only: with m the strongest channel, x 1.45 / (1 + (1.45 m)^2.5)^0.4. It keeps hues and leaves dark tones alone. Hair relative to skin: Kratos 0.170, in the game's menu 0.144; Atreus 0.157 and 0.132.
 
 ## Final picture
 Exposure, bloom, white balance, vignette, color table addressed in ARRI LogC, tone curve, sRGB. Exposure = clamp(-average log2 luminance - 2.473931 + Bias, Exposure -/+ Range / 2). Tone curve y = x^a / (x^s b + c) with 0.18 and white 16 fixed. White balance: T. Helland's temperature formula and Bradford's matrix; both sets of constants are in the program. Bloom and vignette are not drawn.

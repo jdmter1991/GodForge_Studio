@@ -23,13 +23,13 @@ GodForge fills the program's 1100-byte record per effect and runs the game's own
 - Materials of particles have shaders named only by a fingerprint. Their textures count from slot 58.
 - A sheet of pictures is described in the texture entry (type 0x8021) at the offset stored at 0x60: {flags, pages, columns, 1/columns, 1/rows}.
 - Shader variants come in pairs, n-th vertex with n-th pixel program. Of two one-target programs the longer one draws the color; the shorter writes how far to bend the picture behind: offset x and y, -1 on every other pixel as a counter, distance.
-- **Bending** (`posteffectscombined_fullres`): offsets and distances add up; the distance is divided by the count. Of four bend lengths the longest is used that does not fetch something in front of the particle. The game shifts the four steps with a noise picture; GodForge averages four even shifts.
+- **Bending** (`posteffectscombined_fullres`): offsets and distances add up; the distance is divided by the count. Of four bend lengths the longest is used that does not fetch something in front of the particle. The game shifts the four steps with a noise picture; GodForge averages sixteen even shifts. Particles give the offset in pixels; the viewport keeps it as strong as in a picture of 1080 lines. Not compared with the running game: close to the camera the blades' heat is strong.
 
 Inferred: BlendMode 3, the sides of the box around the camera (taken along the world's axes), the warm-up before the first picture, pairing by position.
 
 **Against the game:** in the winter house view size, density and color of the flakes agree by eye with a picture of the running game. There is no measured comparison, and other effects have not been compared.
 
-Not drawn: decal boxes, emitters on meshes and curves, single bursts started by scripts. Small meshes are read but belong to such bursts: none of 779 in eight areas runs by itself. `render-level` and the viewport count them. Transparent surfaces behind a bending particle are bent too; in the game they are not.
+Not drawn: decal boxes, emitters on curves, single bursts started by scripts. Small meshes are read but belong to such bursts: none of 779 in eight areas runs by itself. `render-level` and the viewport count them. Transparent surfaces behind a bending particle are bent too; in the game they are not.
 
 ## Ribbons
 RenderType 2 uses the sprites' shaders; each particle is one row across the strip, and the simulation writes the rows of a strip one after another.
@@ -49,6 +49,15 @@ Tracks of kind 7 in an animation package change settings of an effect over time.
 
 ## Particles per second
 0x63AE60: min((k x Rate [+0x4C] + ScaleRateOffset [+0xB4]) x RateModulate [+0xA0], EmissionCap [+0xC4]). k is the room of the emitter times ScaleRateBySize (+0xAC), for emitters with a volume. ScaleRateBySpeed (+0xA8) and ScaleRateByDistance (+0xB0) give nothing while the emitter stands still, unless EmitBySpeedInverseThreshold (+0xC0) is set. The offset only counts when one of these is used.
+- BySpeed: k is multiplied by the speed of the emitter above the threshold +0xB8, and is 0 below it. ByDistance: by the distance moved above +0xBC. Inverse threshold: k *= 1 - clamp(distance / (threshold x time)).
+- With a RateMode other than 0 the emitter works in bursts: BurstCount, BurstStart, BurstInterval. At most 1000 particles per step.
+- Inherited velocity (flag +0x14F): the emitter's own times +0x98, limited by +0x9C.
+
+## Emitters on a mesh
+Type 2 takes its places from a `MSH_` record (group 9, type 0): u32 points, u32 triangles, 16 bytes FF, points x 24 (position, normal), triangles x 8 (three u16 corners, u16 running share of the area). A companion record (group 46, type 2) lists names of 72 bytes.
+
+## Exposure
+Shaders read `fxExposure` = E and `cameraAmbientExposure` = `fxAmbientExposure` = -2 - E, with E the exposure of the picture in stops (0x1404D3F0B to 0x1404D3F3D). Glow multiplied by 2^(-2 - E) therefore keeps its brightness on the screen.
 
 The glow of loot inside closed chests (`gochestpouch*`, four alternatives per chest) is left out until a script would open them (inferred).
 

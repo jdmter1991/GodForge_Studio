@@ -25,11 +25,19 @@ Guid fxTarget(const std::string& id);
 /// What an animation package's first clip does to effects. `unread` counts the tracks stored in a form that is not understood.
 struct FxMotion { bool repeats = false; size_t unread = 0; std::vector<FxTrack> tracks; };
 FxMotion decodeFxMotion(View package); // throws ParseError
+/// A surface that gives off particles (MSH_ records). `share`: the part of the whole area up to and with this triangle, as 0 to 65535.
+struct FxSurface { struct Face { uint16_t a, b, c, share; }; std::vector<V3> points, normals; std::vector<Face> faces; };
+FxSurface decodeFxSurface(View); // throws ParseError
+/// A new particle from a surface, like 0x65C430; `r`: four random numbers from 0 to 1. In the space of the surface.
+struct FxBirth { V3 at, speed; }; FxBirth fxBirth(const FxSurface&, const FxNode& emitter, const float r[4]);
 /// One kind of particle from one emitter at its place in a level.
-struct PlacedFx { int node = -1; /* in the scene */ size_t emitterEntry = 0, particleEntry = 0; std::string effect, material, animation; /* the effect object's own animation drives it: a script starts it */ std::vector<int> meshes; /* small meshes it draws: the objects in the scene that hold them */ M44 world; FxNode emitter, particles; /* one-time tracks already applied: the effect as it is when nothing happens */ std::vector<std::pair<FxNode, M44>> fields; std::vector<FxTrack> emitterTracks, particleTracks; /* repeating ones */ };
+struct PlacedFx { int node = -1; /* in the scene */ size_t emitterEntry = 0, particleEntry = 0; std::string effect, material, animation; /* the effect object's own animation drives it: a script starts it */ std::vector<int> meshes; /* small meshes it draws: the objects in the scene that hold them */ M44 world; FxNode emitter, particles; /* one-time tracks already applied: the effect as it is when nothing happens */ std::vector<std::pair<FxNode, M44>> fields; std::vector<FxTrack> emitterTracks, particleTracks; /* repeating ones */ std::shared_ptr<const FxSurface> surface; /* emitters of kind 2; `world` is then the place of the surface */ };
 /// Particles per second from an emitter that does not move (0x63AE60). `seconds`: time on the clock of its repeating animation.
-float fxRate(const PlacedFx&, float seconds);
-std::vector<PlacedFx> placeEffects(const Wad&, const LevelScene&, std::vector<std::string>* problems = nullptr);
+float fxRate(const PlacedFx&, float seconds, float way = 0, float dt = 0); /* way: how far the emitter moved during dt */
+/// `live`: the settings stay as stored and every track is kept, for effects that are started and played from their beginning.
+std::vector<PlacedFx> placeEffects(const Wad&, const LevelScene&, std::vector<std::string>* problems = nullptr, bool live = false);
+/// An effect node with its tracks applied at a time.
+FxNode fxAt(const FxNode&, const std::vector<FxTrack>&, float seconds);
 /// 256 samples from 0 to 1, as the game bakes its curves.
 std::vector<V3> sampleRamp(const std::vector<RampKey>&, size_t count = 256);
 }
