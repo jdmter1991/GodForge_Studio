@@ -9,7 +9,7 @@ Decoded G-buffer:
 | 3 | glow or scatter; the strand direction for hair |
 | 4 | motion |
 
-What one light adds follows the game's own deferred light shader (below). The studio's three lamps and its surroundings are GodForge's own. Exposure 0.62 makes a surface facing the lights show close to its texture color.
+What one light adds follows the game's own deferred light shader (below). The studio's three lamps and its surroundings are GodForge's own. All three lamps throw shadows, and the picture of each lamp in the surroundings is hidden where its shadow falls: otherwise they shine through the head and wet surfaces, such as the inside of a mouth, look lit from within. Exposure 0.62 makes a surface facing the lights show close to its texture color.
 
 Average color of the hair pixels in the default three-quarter view, lit against texture (sRGB):
 

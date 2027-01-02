@@ -53,11 +53,13 @@ Texture2D A0:register(t0); Texture2D N0:register(t1); Texture2D G0:register(t2);
 cbuffer C:register(b0){float4x4 invVP; float4x4 shadowVP; float4 eye; float4 keyDir; float4 fillDir; float4 rimDir; float4 inten; float4 bg; int4 mode; float4 misc;};
 static const float PI=3.14159265;
 float D(float a,float nh){float a2=a*a;float d=nh*nh*(a2-1)+1;return a2/(PI*d*d+1e-7);} float V(float a,float nv,float nl){float a2=a*a;return .5/(nl*sqrt(nv*nv*(1-a2)+a2)+nv*sqrt(nl*nl*(1-a2)+a2)+1e-5);} float3 F(float3 f0,float vh){return f0+(max(saturate(50*f0.g),f0)-f0)*pow(1-vh,5);}
-float3 env(float3 d,float r){float up=d.y*.5+.5;float3 sky=lerp(float3(.16,.15,.14),float3(.62,.68,.78),smoothstep(0,1,up)); float k=lerp(28,2.5,r); float3 sb=0; sb+=float3(1.15,1.08,1)*5*pow(saturate(dot(d,normalize(float3(-.65,.5,.6)))),k); sb+=float3(.8,.9,1.1)*2.6*pow(saturate(dot(d,normalize(float3(.8,.25,.35)))),k); sb+=float3(1,1,1.1)*3*pow(saturate(dot(d,normalize(float3(.2,.55,-.85)))),k); return sky+sb*lerp(1,.32,r);}
+// Studio surroundings with a picture of each of the three lights; seen: how much of each one reaches the point.
+float3 env(float3 d,float r,float3 seen){float up=d.y*.5+.5;float3 sky=lerp(float3(.16,.15,.14),float3(.62,.68,.78),smoothstep(0,1,up)); float k=lerp(28,2.5,r); float3 sb=0; sb+=float3(1.15,1.08,1)*5*seen.x*pow(saturate(dot(d,keyDir.xyz)),k); sb+=float3(.8,.9,1.1)*2.6*seen.y*pow(saturate(dot(d,fillDir.xyz)),k); sb+=float3(1,1,1.1)*3*seen.z*pow(saturate(dot(d,rimDir.xyz)),k); return sky+sb*lerp(1,.32,r);}
 float2 envBrdf(float r,float nv){float4 c0=float4(-1,-.0275,-.572,.022),c1=float4(1,.0425,1.04,-.04);float4 q=r*c0+c1;float a=min(q.x*q.x,exp2(-9.28*nv))*q.x+q.y;return float2(-1.04,1.04)*a+q.zw;}
 float3 aces(float3 x){return saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14));} float3 toS(float3 c){return c<.0031308?c*12.92:1.055*pow(max(c,1e-6),1/2.4)-.055;}
 float3 hash3(uint n){n=(n<<13)^n;uint3 k=uint3(n,n*16807,n*48271);k=(k*(k*k*15731+789221)+1376312589)&0x7fffffff;return float3(k)/2147483648.0*.75+.25;}
-float shadow(float3 w,float nl){if(!mode.y)return 1;float4 p=mul(float4(w,1),shadowVP);float2 u=p.xy*float2(.5,-.5)+.5;float s=0;for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++)s+=Sh.SampleCmpLevelZero(sc,u+float2(x,y)*1.25/2048,p.z-.0012-.002*(1-nl));return s/25;}
+float shadowIn(Texture2D<float> t,float4x4 m,float3 w,float nl){if(!mode.y)return 1;float4 p=mul(float4(w,1),m);float2 u=p.xy*float2(.5,-.5)+.5;float s=0;for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++)s+=t.SampleCmpLevelZero(sc,u+float2(x,y)*1.25/2048,p.z-.0012-.002*(1-nl));return s/25;}
+float shadow(float3 w,float nl){return shadowIn(Sh,shadowVP,w,nl);}
 // Metres between the surface nearest to the light and the point.
 float thick(Texture2D<float> t,float4x4 m,float3 w){float4 p=mul(float4(w,1),m);int2 c=int2((p.xy*float2(.5,-.5)+.5)*2048);float s=0;for(int i=0;i<9;i++)s+=max(p.z-t.Load(int3(clamp(c+int2(i%3-1,i/3-1),0,2047),0)),0);return s/9/length(float3(m[0].z,m[1].z,m[2].z));}
 float through(float3 w){return mode.y?thick(Sh,shadowVP,w):0;}
@@ -117,13 +119,16 @@ inline const char* kReadSurface = R"( float4 a=A0.Load(p),b=A1.Load(p+int3(1,0,0
  float Co=(k?a.y:oc)-.498039,Cg=(k?oc:a.y)-.498039,Y=a.x; float3 q=float3(Y+Co-Cg,Y+Cg,Y-Co-Cg);float3 alb=saturate(q);alb*=alb;
  float3 N=normalize(n4.xyz*2-1);float r=saturate(1-g.z);float ao=g.x;float metal=saturate(a.z);uint fl=uint(round(g.w*255));int sm=fl>>5;bool em=(fl&2)!=0;float f=.16*saturate(a.w)*saturate(a.w);float f90=saturate(50*f);float3 f0=lerp(f.xxx,alb*f90,metal);if(sm==6){float3 h=alb*(1-metal);f0*=h/max(max(h.r,max(h.g,h.b)),1e-5);}if(sm==7)f0*=e.rgb;float3 T=normalize(e.xyz*2-1+1e-5);float sss=scatters(sm)?max(e.r,max(e.g,e.b)):0;float3 emi=em?e.rgb*misc.x:0;
 )";
-inline const char* kResolveMain = R"(LitOut main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0){int3 p=int3(pos.xy,0);float d=D0.Load(p);if(d>=1){float v=saturate(1-length(uv-.5)*.75);return plain(float4(toS(bg.rgb*lerp(.55,1.15,v)),bg.a));}
+// Every studio light throws a shadow. Without one it would shine through the head and light the wet inside of a mouth.
+inline const char* kResolveMain = R"(Texture2D<float> ShFill:register(t11);Texture2D<float> ShRim:register(t12);cbuffer Studio:register(b3){float4x4 fillVP,rimVP;};
+LitOut main(float4 pos:SV_POSITION,float2 uv:TEXCOORD0){int3 p=int3(pos.xy,0);float d=D0.Load(p);if(d>=1){float v=saturate(1-length(uv-.5)*.75);return plain(float4(toS(bg.rgb*lerp(.55,1.15,v)),bg.a));}
 @SURFACE@ if(mode.x==1)return plain(float4(toS(alb),1));if(mode.x==2)return plain(float4(N*.5+.5,1));if(mode.x==3)return plain(float4(r.xxx,1));if(mode.x==4)return plain(float4(toS(f0),1));if(mode.x==5)return plain(float4(metal.xxx,1));if(mode.x==6)return plain(float4(ao.xxx,1));if(mode.x==7)return plain(float4(toS(aces(emi)),1));if(mode.x==8)return plain(float4(sss.xxx,1));if(mode.x==9)return plain(float4(hash3(sm*7+3),1));
  if(mode.x>=10)return plain(float4(e.rgb*(saturate(dot(N,normalize(eye.xyz)))*.6+.4),1));
  float4 h=mul(float4(uv*float2(2,-2)+float2(-1,1),d,1),invVP);float3 w=h.xyz/h.w;float3 Vv=normalize(eye.xyz-w);if(eye.w>0)Vv=normalize(rimDir.w>0?float3(0,0,1):Vv);float ao0=ao;if(mode.z)ao=min(ao,ssao(p,uv,d,N,Vv));float sh=shadow(w,saturate(dot(N,keyDir.xyz)));float3 dalb=alb*(1-metal);float nv=saturate(dot(N,Vv)),so=openSpec(nv,ao0,1-r),sa=openSpec(nv,ao,1-r);
  Surf S={N,Vv,T,dalb,f0,f90,1-r,g.y,.95+.05*saturate(n4.w),sm==5||sm==6?1-.99*saturate(e.w):1,so,sm,(fl&4)!=0,e};
- Lit l=(Lit)0;light(l,keyDir.xyz,float3(1,.96,.9)*inten.x*PI*.55,S,0,sh,scatters(sm)?through(w):0);light(l,fillDir.xyz,float3(.75,.85,1)*inten.y*PI*.55,S,0,1,0);light(l,rimDir.xyz,float3(.9,.95,1)*inten.z*PI*.55,S,0,1,0);
- float3 R=mirrorDir(N,Vv,r),Nd=N;float2 br=envBrdf(r,nv),fl2=around(Nd,Vv,r);float3 irr=env(Nd,1)*.62*fl2.x/.282095;l.df+=inten.w*irr*bounce(ao,dalb);l.sp+=inten.w*env(R,r)*(f0*br.x+br.y*f90)*fuzzAround(g.y,nv,1-r)*sa;return litOut(l,emi,dalb,sm,e,viewZ(uv,d));}
+ Lit l=(Lit)0;light(l,keyDir.xyz,float3(1,.96,.9)*inten.x*PI*.55,S,0,sh,scatters(sm)?through(w):0);
+ bool thin=scatters(sm)&&mode.y;float3 seen=float3(sh,shadowIn(ShFill,fillVP,w,saturate(dot(N,fillDir.xyz))),shadowIn(ShRim,rimVP,w,saturate(dot(N,rimDir.xyz))));light(l,fillDir.xyz,float3(.75,.85,1)*inten.y*PI*.55,S,0,seen.y,thin?thick(ShFill,fillVP,w):0);light(l,rimDir.xyz,float3(.9,.95,1)*inten.z*PI*.55,S,0,seen.z,thin?thick(ShRim,rimVP,w):0);
+ float3 R=mirrorDir(N,Vv,r),Nd=N;float2 br=envBrdf(r,nv),fl2=around(Nd,Vv,r);float3 irr=env(Nd,1,1)*.62*fl2.x/.282095;l.df+=inten.w*irr*bounce(ao,dalb);l.sp+=inten.w*env(R,r,seen)*(f0*br.x+br.y*f90)*fuzzAround(g.y,nv,1-r)*sa;return litOut(l,emi,dalb,sm,e,viewZ(uv,d));}
 )";
 
 /// Level lighting: the game's lights, zones and probe volumes. Falloff, cone, haze and probe lookup follow the original forward shaders (docs/LEVELS.md);
