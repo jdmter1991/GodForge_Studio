@@ -17,10 +17,11 @@
 | Plants leaning away from bodies | done with the game's own map and shaders; not compared with the running game |
 | Neighboring areas, mirrored surroundings | done; reflections not compared with the running game |
 | Level export (GLB) | done; opened in Blender 4.1 |
+| Helper joints of armor, belts and muscles | done; see RIG_NODES.md |
 | Cloth, hair and fur physics | done; see PHYSICS.md for what is original and what is ours |
 
 ## Tests
-`unit`: 1247 checks on synthetic data. `game`: 182 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
+`unit`: 1830 checks on synthetic data. `game`: 205 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
 
 ## Visual checks
 Kept locally in `evidence/`, which git ignores because the images show game assets.

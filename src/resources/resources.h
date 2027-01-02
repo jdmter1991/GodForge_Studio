@@ -23,7 +23,7 @@ std::optional<Texture> loadTexture(const Game&, const Wad&, const std::string& e
 struct Attribute { uint8_t semantic, type, count, offset, buffer; };
 struct SubMesh {
     int group = 0, part = 0, lod = 0; uint16_t bone = 0; uint32_t material = 0, draw = 0; uint64_t streamHash = 0; std::array<float, 4> partDistances{}; V3 quantScale, quantBias; std::vector<Attribute> attributes;
-    std::vector<V3> pos, nrm; std::vector<V4> tan; std::array<std::vector<V2>, 4> uv; std::vector<V4> color, tint, leaf; /* leaf: offset to the point a leaf turns about, and how far it bends */ std::vector<uint8_t> secondFrame; /* packed turn from the first texture set's tangent to the second's */ std::vector<std::array<uint16_t, 4>> joints; std::vector<V4> weights; std::vector<uint32_t> indices;
+    std::vector<V3> pos, nrm; std::vector<V4> tan; std::array<std::vector<V2>, 4> uv; std::vector<V4> color, tint, leaf; /* leaf: offset to the point a leaf turns about, and how far it bends */ std::vector<uint8_t> secondFrame; /* packed turn from the first texture set's tangent to the second's */ std::vector<std::array<uint16_t, 4>> joints; std::vector<V4> weights; /* as in the file, never changed */ std::vector<V4> hair; /* GodForge's own: two hair joints, the first one's share, and how far the point swings with them on top of its weights */ std::vector<uint32_t> indices;
     bool skinned() const { return !joints.empty(); } std::string dataSource, error;
 };
 struct Mesh { std::string name; std::vector<SubMesh> parts; std::vector<std::string> poseDrivers; uint32_t groupCount = 0; };
@@ -66,6 +66,11 @@ uint32_t materialTextureBase(const ShaderInfo&);
 // ---- model assembly ----
 struct ModelDef { std::string name, wad; int mdl = -1, mg = -1, go = -1; std::vector<std::string> materials; };
 std::vector<ModelDef> listModels(const Wad&);
-struct Model { ModelDef def; Mesh mesh; Skeleton skeleton; };
+class HelperRig;
+/// One lock of hair or fur: a helper joint of GodForge that swings about `root`. `follow`: the game joints its skin hangs on.
+struct HairLock { int joint = -1; V3 root, tip; bool head = false; std::vector<std::pair<int, float>> follow; };
+/// Where a lock's joint is while nothing swings.
+M44 hairRest(const HairLock&, const Skeleton&, const std::vector<M44>& world);
+struct Model { ModelDef def; Mesh mesh; Skeleton skeleton; std::shared_ptr<const HelperRig> rig; /* moves the helper joints after every pose; may be null, see rig.h */ std::vector<HairLock> hair; };
 Model loadModel(const Game&, const std::string& wad, const std::string& modelName);
 }

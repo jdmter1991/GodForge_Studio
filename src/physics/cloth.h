@@ -17,8 +17,7 @@ struct ClothSet { std::vector<ClothDef> cloths; std::vector<Capsule> capsules; f
 ClothSet decodeCloth(View);
 /// Matches grid points with skeleton joints by position; cloths that do not belong to this skeleton are dropped.
 void bindCloth(ClothSet&, const Skeleton&);
-struct HairLock { int joint = -1; V3 root, tip; bool head = false; std::vector<std::pair<int, float>> follow; };
-/// Adds helper joints for beards, hair and furs to the model and re-weights those meshes. Call before the model is uploaded.
+/// Adds helper joints for beards, hair and furs to the model and notes in SubMesh::hair how far each point swings with them. The meshes' own weights stay as they are. Call before the model is uploaded.
 std::vector<HairLock> addHairJoints(Model&, const Wad&);
 /// How the named game settings enter GodForge's solver. The names and values are the game's; these factors are ours (docs/PHYSICS.md).
 struct ClothTuning { float damp = .5f, goal = 1, friction = 0, tether = 1.05f; bool worldMotion = true, radius = true, stiffness = true; int passes = 0; /* 0: as the cloth says */ };

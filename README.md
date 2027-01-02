@@ -49,7 +49,7 @@ Visual Studio 2022 with the Windows 10/11 SDK, and CMake 3.24 or newer:
 `build/Release/GodForgeStudio.exe` is the app and `godforge.exe` the command line. Keep the `blender` folder next to the executables when you copy them. The `game` test is skipped when the game is not installed.
 
 ## Documentation
-[Architecture](docs/PROJECT_ARCHITECTURE.md) · [Archives](docs/ARCHIVE_FORMATS.md) · [Resources](docs/RESOURCE_FORMATS.md) · [Skeletons](docs/SKELETON_FORMAT.md) · [Animations](docs/ANIMATION_FORMATS.md) · [Textures](docs/TEXTURE_FORMATS.md) · [Shaders and light](docs/SHADER_RESEARCH.md) · [Levels](docs/LEVELS.md) · [Physics](docs/PHYSICS.md) · [Combat data](docs/COMBAT_DATA.md) · [Blender](docs/BLENDER_EXPORT.md) · [Jedi Academy](docs/JA_EXPORT.md)
+[Architecture](docs/PROJECT_ARCHITECTURE.md) · [Archives](docs/ARCHIVE_FORMATS.md) · [Resources](docs/RESOURCE_FORMATS.md) · [Skeletons](docs/SKELETON_FORMAT.md) · [Helper joints](docs/RIG_NODES.md) · [Animations](docs/ANIMATION_FORMATS.md) · [Textures](docs/TEXTURE_FORMATS.md) · [Shaders and light](docs/SHADER_RESEARCH.md) · [Levels](docs/LEVELS.md) · [Physics](docs/PHYSICS.md) · [Combat data](docs/COMBAT_DATA.md) · [Blender](docs/BLENDER_EXPORT.md) · [Jedi Academy](docs/JA_EXPORT.md)
 
 ## License
 No license has been chosen for GodForge's own code yet, so all rights stay with the author. Third-party licenses are in [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md).

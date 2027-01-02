@@ -24,7 +24,8 @@ float3 sway(float3 wp, float3 p, float4x4 m, float4 leaf, float plant, bool give
   float3 q = wp + (P.leafSway - tree*P.leafSwayLag)*w, at = lerp(q, pivot, P.useWindAtPivot)*P.densityLevel; if (gives) q += w*pushed(pivot, P.adjust.xy); q += w*P.leafWiggleScale*lerp(airAt(at, P.offsetA, P.densityLevelBlend), airAt(at, P.offsetB, P.densityLevelBlend), P.phaseLerp);
   if (max(k.x, max(k.y, k.z)) > -.1) { float3 d = q-pivot; q = lerp(pivot + d*rsqrt(max(dot(d, d), 1e-12))*arm, q, P.stretchiness); }
   float3 t = q + tree*P.treeSway - root; return root + t*rsqrt(max(dot(t, t), 1e-12))*length(q-root); }
-float4x4 skinM(VIn i, out float plant) { plant = 0; float4x4 m = boneM(i.j.x)*i.w.x + boneM(i.j.y)*i.w.y + boneM(i.j.z)*i.w.z + boneM(i.j.w)*i.w.w; if (gMode.y) { BoneRows b = gInstances[i.inst]; plant = b.r0.w; m = mul(m, float4x4(float4(b.r0.xyz, 0), b.r1, b.r2, b.r3)); } return m; }
+// leaf.w below zero: hair. Its swing comes on top of the original weights.
+float4x4 skinM(VIn i, out float plant) { plant = 0; float4x4 m = boneM(i.j.x)*i.w.x + boneM(i.j.y)*i.w.y + boneM(i.j.z)*i.w.z + boneM(i.j.w)*i.w.w; if (i.leaf.w < 0) m = m*(1 + i.leaf.w) - mul(m, boneM(uint(i.leaf.x+.5))*i.leaf.z + boneM(uint(i.leaf.y+.5))*(1 - i.leaf.z))*i.leaf.w; if (gMode.y) { BoneRows b = gInstances[i.inst]; plant = b.r0.w; m = mul(m, float4x4(float4(b.r0.xyz, 0), b.r1, b.r2, b.r3)); } return m; }
 // Tangent and bitangent of the second texture set in the frame of the first: 6 bits cosine, bit 6 sine below zero, bit 7 mirrored.
 float4 frame2Of(uint k){float c=(float(k&63)-31)/31,s=sqrt(max(1-c*c,0))*((k&64)?-1:1);return (k&128)?float4(c,s,s,-c):float4(c,-s,s,c);}
 float4 clipPos(float3 wp, VIn i, bool bake) {

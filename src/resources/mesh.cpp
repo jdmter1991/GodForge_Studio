@@ -1,4 +1,4 @@
-#include "resources.h"
+#include "rig.h"
 #include <algorithm>
 namespace gf {
 static uint32_t typeSize(uint8_t t) { switch (t) { case 0: return 4; case 1: case 4: case 6: case 7: return 2; case 2: case 3: return 4; case 8: case 10: return 1; default: throw ParseError("unknown vertex data type " + std::to_string(t)); } }
@@ -83,7 +83,7 @@ std::vector<ModelDef> listModels(const Wad& w) {
     return r;
 }
 Model loadModel(const Game& g, const std::string& wn, const std::string& n) {
-    auto w = g.wad(wn); for (auto& d : listModels(*w)) if (lower(d.name) == lower(n)) { Model m; m.def = d; if (d.mg < 0) throw std::runtime_error("model has no mesh group: " + n); m.mesh = loadMesh(g, *w, size_t(d.mg)); if (d.go >= 0) m.skeleton = decodeSkeleton(w->data(size_t(d.go)), d.name); return m; }
+    auto w = g.wad(wn); for (auto& d : listModels(*w)) if (lower(d.name) == lower(n)) { Model m; m.def = d; if (d.mg < 0) throw std::runtime_error("model has no mesh group: " + n); m.mesh = loadMesh(g, *w, size_t(d.mg)); if (d.go >= 0) { m.skeleton = decodeSkeleton(w->data(size_t(d.go)), d.name); m.rig = loadRig(*w, size_t(d.go), m.skeleton); } return m; }
     throw std::runtime_error("model '" + n + "' not found in " + wn);
 }
 }

@@ -3,6 +3,7 @@
 #include "render/renderer.h"
 #include "resources/animation.h"
 #include "resources/items.h"
+#include "resources/rig.h"
 #include "physics/cloth.h"
 namespace gf {
 struct WeaponDef { std::string id, label, wad, model; std::vector<std::string> joints; bool shown = true; };
@@ -31,6 +32,8 @@ public:
     std::vector<std::shared_ptr<RenderModel>> drawList() const; void bounds(V3& lo, V3& hi) const;
     void prepareMaterials(); void originalTexture(const std::string& wad, const std::string& material); /* without user textures; neutral characters get their plain grey surface */
     /// Cloth, hair and fur follow every clip that is played in order. A jump in time starts from a settled state, so the same call sequence gives the same result.
+    bool helpers = true; /* armor, belt and muscle joints follow the pose as in the game; off shows the bare clip */ void drive(const SceneItem&, std::vector<M44>& world) const;
+    bool hairJoints = false; /* exports: give hair to GodForge's swinging joints instead of its original weights */
     PhysicsSettings physics;
     /// Fingers. Most clips hold one neutral hand and the game lays one of its hand poses over it. Automatic: the weapon grip when the hand holds something, otherwise relaxed (our choice; the game decides in its scripts).
     enum { HandAuto = -1, HandClip = -2 }; int hands[2] = {HandAuto, HandAuto}; /* left, right; 0...: number in handPoses */ const std::vector<std::string>& handPoses() const { return handNames_; }

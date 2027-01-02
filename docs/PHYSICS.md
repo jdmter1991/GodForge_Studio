@@ -8,7 +8,7 @@ Code: `src/physics/cloth.{h,cpp}`, connected in `Scene::simulate` (`src/render/s
 | Per-cloth steps, passes, gravity share, damping, stiffness, body-motion share, collision margin | the same resource, named by the game's settings table |
 | Cloth motion in 21 cutscene clips | the clip itself; it is played as it is |
 | The solver's formulas, wind | GodForge |
-| Hair, beard and fur motion: helper joints `GF_hair_*` / `GF_fur_*`, weights and springs | GodForge. The five test characters have no such data in the game; Kratos's beard is skinned to his head and face joints only |
+| Hair, beard and fur motion: helper joints `GF_hair_*` / `GF_fur_*`, reach and springs | GodForge. The meshes keep the game's own weights; the swing is added to the finished skinning and is zero while nothing swings. The five test characters have no such data in the game; Kratos's beard is skinned to his head and face joints only |
 
 The result follows the game's settings but not its code. It has been compared with the game's baked cutscene cloth (below), not with a recording of the running game. In the game Kratos's beard and furs therefore probably move only with his joints; turn **Hair and fur** off for that look. Some other characters do have beard cloth in the game (`CNbeardClothCloth`, `CNmustacheClothCloth`).
 
@@ -84,4 +84,4 @@ This reference has limits. In several scenes the baked cloth passes up to 12 cm 
 ## Use
 App: **Physics** in the animation panel (cloth, hair and fur, stiffness, damping, gravity, wind). Command line: `--no-cloth`, `--no-hair`, `--no-physics`, `--wind <m/s> --wind-direction <degrees>`. Settings are saved in projects.
 
-GLB and Blender exports contain the motion as normal joint keys. For Jedi Academy the original-rig profile keeps the joints; the own and standard profiles have only the 53 game bones, so cloth and hair follow the nearest bone.
+GLB and Blender exports contain the cloth motion as normal joint keys. Hair, beard and fur are exported with the game's own weights and do not swing. `--hair-joints` (app: **Swinging hair and fur**) adds the `GF_*` joints and gives them part of the weights; four weights per point cannot hold both exactly, so this is an approximation. For Jedi Academy the original-rig profile keeps the joints; the own and standard profiles have only the 53 game bones, so cloth and hair follow the nearest bone.
