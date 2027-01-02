@@ -71,6 +71,7 @@ Skeleton decodeSkeleton(View d, std::string name) {
     Skeleton s; s.name = std::move(name); uint32_t n = d.at<uint16_t>(0x0C); if (!n) return s; size_t names = d.at<uint32_t>(0x18), mats = d.at<uint32_t>(0x1C); if (names < n * 0x38ull) throw ParseError("skeleton name table"); names -= n * 0x38ull;
     uint32_t c = d.at<uint32_t>(mats), ci = d.at<uint32_t>(mats + 4), ib = d.at<uint32_t>(mats + 8); if (c != n) throw ParseError("skeleton matrix count mismatch"); s.sourcePath = d.str(0x28 + 8ull * n, 256); s.bones.resize(n);
     for (uint32_t i = 0; i < n; ++i) { auto& b = s.bones[i]; size_t r = 0x28 + 8ull * i; b.flags = d.at<uint16_t>(r); b.firstChild = d.at<uint16_t>(r + 2); b.nextSibling = d.at<uint16_t>(r + 4); b.parent = d.at<int16_t>(r + 6); if (b.parent >= int(i)) throw ParseError("skeleton parent order"); b.name = d.str(names + 0x38ull * i, 0x38); b.local = d.at<M44>(mats + 0x50 + 64ull * i); b.local.m[0][3] = b.local.m[1][3] = b.local.m[2][3] = 0; b.local.m[3][3] = 1; if (ci == n) { b.invBind = d.at<M44>(mats + ib + 64ull * i); b.hasInvBind = true; } }
+    if (const uint32_t m = d.at<uint16_t>(0x12)) { const size_t t = d.at<uint32_t>(0x24); for (uint32_t i = 0; i < m; ++i) s.values.push_back({d.str(t + 60ull * i, 56), d.at<uint32_t>(t + 60ull * i + 56)}); }
     s.updateWorld(); if (ci != n) for (auto& b : s.bones) b.invBind = M44{}; /* rigid-only rigs: parts are authored in joint space */ return s;
 }
 std::vector<ModelDef> listModels(const Wad& w) {

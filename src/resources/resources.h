@@ -11,7 +11,7 @@ struct Texture {
     uint32_t pages = 0, columns = 0; V2 cell{1, 1}; // several pictures in one texture: how many, per row, size of one (0 pages: a single picture)
     std::vector<Mip> mips; std::vector<uint8_t> pixels; // linear (detiled), original block compression preserved
 };
-Texture decodeGnf(View gnf, uint32_t missingMips = 0, uint32_t layers = 1, uint32_t layer = 0); // missingMips: largest mips left out of the data
+Texture decodeGnf(View gnf, uint32_t missingMips = 0, uint32_t layers = 1, uint32_t layer = 0, bool plain = false); // missingMips: largest mips left out of the data
 struct Volume { uint32_t w = 0, h = 0, d = 0, bytes = 0; DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN; std::vector<uint8_t> pixels; };
 Volume decodeVolume(View gnf); Texture decodeCube(View gnf); // cube: six faces after each other, each with its mips
 std::vector<uint8_t> textureBytes(const Game&, const Wad&, const std::string& entryName); // whole GNF image, empty when missing
@@ -33,7 +33,8 @@ Mesh decodeMeshDefinition(View def);
 void decodeSubMeshVertices(SubMesh&, View def, View data);
 // ---- skeleton ----
 struct Bone { std::string name; int parent = -1; uint16_t flags = 0; uint16_t firstChild = 0xFFFF, nextSibling = 0xFFFF; M44 local, world, invBind; /* stays identity when the rig stores none: its vertices are in joint space already */ bool hasInvBind = false; };
-struct Skeleton { std::string name, sourcePath; std::vector<Bone> bones; int find(std::string_view) const; void updateWorld(); };
+struct SkeletonValue { std::string name; uint32_t id = 0; };
+struct Skeleton { std::string name, sourcePath; std::vector<Bone> bones; std::vector<SkeletonValue> values; /* numbers clips move besides the joints, in the clips' order */ int find(std::string_view) const; void updateWorld(); };
 Skeleton decodeSkeleton(View, std::string name);
 // ---- materials ----
 struct MatParam { uint64_t name, layer; uint8_t type, size; uint16_t offset; float uiScale; };

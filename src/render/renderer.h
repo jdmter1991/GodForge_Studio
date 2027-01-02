@@ -5,6 +5,7 @@
 #include "resources/motion.h"
 #include "resources/particles.h"
 #include "resources/resources.h"
+#include "resources/rig.h"
 #include <functional>
 #include <d3d11_4.h>
 #include <set>
@@ -29,7 +30,7 @@ struct GpuMaterial { std::vector<uint64_t> keys; DepthStage cut; DepthStage glas
     std::vector<std::shared_ptr<GpuTexture>> textures; std::vector<uint8_t> constants; std::array<ID3D11ShaderResourceView*, 128> srvs{}; float custom[4] = {.65f, 0, .1f, 0}; int customHas[4] = {}; std::optional<MaterialOverride> replaced;
 };
 struct GpuPart { Com<ID3D11Buffer> vb, ib; uint32_t indexCount = 0, vertexCount = 0; int group = 0, lod = 0, part = 0; uint32_t material = 0; bool visible = true; bool skinned = false; uint16_t bone = 0; std::string label; Com<ID3D11Buffer> instBuf; Com<ID3D11ShaderResourceView> instSrv; uint32_t instances = 0, capacity = 0; bool castsShadow = true, mainView = true, sways = false; V3 mid; float reach = 0; /* centre and radius at rest */ std::vector<M44> at; /* placements, for sorting see-through parts */ };
-struct RenderModel { Model model; std::vector<GpuPart> parts; std::vector<std::shared_ptr<GpuMaterial>> materials; std::vector<M44> skin; Com<ID3D11Buffer> boneBuf; Com<ID3D11ShaderResourceView> boneSrv; M44 placement; bool enabled = true; bool backdrop = false; /* far scenery hung around a level: the level's light probes do not belong to it */ int presser = -2, pusher = -2; /* the materials whose meshes press deep snow and push plants aside; -1: none, -2: not looked up */ bool instanced = false; /* level geometry: every part carries its own list of placements */ };
+struct RenderModel { std::vector<FaceWrinkles> wrinkles; /* of the present pose */ Model model; std::vector<GpuPart> parts; std::vector<std::shared_ptr<GpuMaterial>> materials; std::vector<M44> skin; Com<ID3D11Buffer> boneBuf; Com<ID3D11ShaderResourceView> boneSrv; M44 placement; bool enabled = true; bool backdrop = false; /* far scenery hung around a level: the level's light probes do not belong to it */ int presser = -2, pusher = -2; /* the materials whose meshes press deep snow and push plants aside; -1: none, -2: not looked up */ bool instanced = false; /* level geometry: every part carries its own list of placements */ };
 struct Camera { V3 target{0, 1, 0}; float yaw = .35f, pitch = .08f, dist = 3, fov = 35; bool ortho = false; float nearZ = 0, farZ = 0; /* 0: chosen from the distance */ V3 eye() const; M44 view() const; M44 proj(float aspect) const; };
 /// Channels 0..7 of the original characterFX buffer, named from the head shader's blend results.
 struct CharacterFx { float mud = 0, snow = 0, blood = 0, fire = 0, frost = 0, poison = 0, shock = 0, wet = 0; };
@@ -91,7 +92,7 @@ public:
     const std::string& adapter() const { return adapter_; }
     std::string fxLeftOut; /* the last effect there was no room for */ size_t particles = 0; /* drawn in the last picture */
 private:
-    struct { Com<ID3D11ComputeShader> cs; Com<ID3D11ShaderResourceView> air, inst, sets, bend; Com<ID3D11UnorderedAccessView> state, bendOut; V3 mark; UINT count = 0; uint32_t seed = 1; V3 gust; float time = 0, clock = 0; bool on = false, swaying = false; } plants_; void stepPlants(const ViewSettings&, const std::vector<std::shared_ptr<RenderModel>>&); void bindModel(const RenderModel&);
+    struct { Com<ID3D11ComputeShader> cs; Com<ID3D11ShaderResourceView> air, inst, sets, bend; Com<ID3D11UnorderedAccessView> state, bendOut; V3 mark; UINT count = 0; uint32_t seed = 1; V3 gust; float time = 0, clock = 0; bool on = false, swaying = false; } plants_; void stepPlants(const ViewSettings&, const std::vector<std::shared_ptr<RenderModel>>&); void bindModel(const RenderModel&); std::vector<FaceWrinkles> faces_; /* of the model being drawn */
     struct PushMap { struct { Com<ID3D11Texture2D> tex; Com<ID3D11ShaderResourceView> srv; Com<ID3D11RenderTargetView> rtv; Com<ID3D11UnorderedAccessView> uav; } map[2]; Com<ID3D11DepthStencilView> depth; Com<ID3D11DepthStencilState> lowest; Com<ID3D11BlendState> blend; Com<ID3D11RasterizerState> sides; Com<ID3D11SamplerState> border; Com<ID3D11ComputeShader> fade; LiveMap def; M44 vp, pastVp; float base = 0, pastBase = 0, dt = 0, idle = 0; int now = 0; bool ready = false, missing = false; } push_; bool pushDraw_ = false; /* see pushPlants */
     struct FxState; std::shared_ptr<FxState> fx_; Com<ID3D11ComputeShader> fxEmit_, fxMove_[2], fxJoin_, fogCs_; struct { Com<ID3D11ShaderResourceView> srv; Com<ID3D11UnorderedAccessView> uav; } air_[3]; Com<ID3D11RasterizerState> rsFx_; uint32_t fxBatch_[4] = {}; bool fxDraw_ = false, fxStrip_ = false;
     void buildFx(const std::vector<FxSpawn>&, V3 eye); bool anyFx() const; float fxWarm(V3 eye, bool finish = false); void airBlock(std::vector<uint8_t>&, size_t at, const M44& view, const M44& proj, V3 eye); void stepFx(const ViewSettings&, const M44& view, const M44& proj, V3 eye, float dt, bool fresh); void bindFx(const ShaderInfo&, GpuMaterial&, bool vertex, const M44& view, const M44& proj, V3 eye, uint32_t w, uint32_t h); void fillFog(const std::function<void()>& inputs, const M44& view, const M44& proj, V3 eye, uint32_t sample);

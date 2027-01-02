@@ -1,7 +1,7 @@
 # Materials
 A material lists textures with slots, parameters with hashed names, a constant block, and its shaders. The first texture slot comes from the material's `StartTexture`; otherwise from the view data's `StartTexture` + 3; otherwise from the largest of 41, 27 and 11 that does not exceed the lowest slot used.
 
-GodForge runs the **original pixel shader** with the original constants, so layered skin, cloth and metal materials are not re-created by hand. Hair, fur and torn cloth use the separate original depth shader for their cut-out.
+GodForge runs the **original pixel shader** with the original constants, so layered skin, cloth and metal materials are not re-created by hand. Hair, fur and torn cloth use the separate original depth shader for their cut-out. Faces wrinkle with the expression: see RIG_NODES.md.
 
 - Two transparent eye layers (`MAT_04D597AE99CC6530`, `MAT_ABD2C79E5EFDF440`) have no opaque-pass shader and are skipped.
 - Effect-only overlays are listed in the export metadata, not exported as surfaces.

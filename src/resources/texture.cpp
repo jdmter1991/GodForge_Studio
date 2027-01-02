@@ -45,7 +45,8 @@ Volume decodeVolume(View g) {
 Texture decodeCube(View g) {
     if (g.at<uint32_t>(0) != 0x20464E47 || g.at<uint32_t>(0x1C) >> 28 != 11) throw ParseError("not a cube map"); Texture r; for (uint32_t f = 0; f < 6; ++f) { auto t = decodeGnf(g, 0, 8, f); if (!f) { r = t; r.mips.clear(); r.pixels.clear(); } for (auto m : t.mips) { size_t o = r.pixels.size(); r.pixels.insert(r.pixels.end(), t.pixels.begin() + ptrdiff_t(m.offset), t.pixels.begin() + ptrdiff_t(m.offset + m.size)); m.offset = o; r.mips.push_back(m); } } return r; // face by face, each with its mips
 }
-Texture decodeGnf(View g, uint32_t missing, uint32_t layers, uint32_t layer) {
+/// `plain`: pixels from an archive instead of a texture pack. Uncompressed ones are then ordinary rows, each level tightly packed with its padding left at the end, as in volumes; compressed blocks are tiled in both places.
+Texture decodeGnf(View g, uint32_t missing, uint32_t layers, uint32_t layer, bool plain) {
     if (g.at<uint32_t>(0) != 0x20464E47) throw ParseError("not a GNF image");
     Texture t; uint32_t a = g.at<uint32_t>(0x14), b = g.at<uint32_t>(0x18), c = g.at<uint32_t>(0x1C), d = g.at<uint32_t>(0x20); View px = g.from(0x100);
     t.gnfFormat = a >> 20 & 63; t.gnfNumType = a >> 26 & 15; t.width = (b & 0x3FFF) + 1; t.height = (b >> 14 & 0x3FFF) + 1; uint32_t mips = (c >> 16 & 15) + 1, pitch = (d >> 13 & 0x3FFF) + 1; 
@@ -58,6 +59,7 @@ Texture decodeGnf(View g, uint32_t missing, uint32_t layers, uint32_t layer) {
         pw = (pw + align - 1) / align * align; ph = (ph + 7) & ~7u; size_t tiled = size_t(pw) * ph * B;
         if (m < missing) continue;
         if (src + tiled * layers > px.n) break; // streamed tail not present
+        if (plain && bl == 1) { const size_t o = t.pixels.size(), row = size_t(ew) * B; const uint8_t* q = px.p + src + tiled * layer; t.pixels.insert(t.pixels.end(), q, q + row * eh); t.mips.push_back({w, h, o, row, row * eh}); src += tiled * layers; continue; }
         std::vector<uint8_t> tmp(size_t(pw) * ph * B); detile(px.p + src + tiled * layer, px.n - src - tiled * layer, tmp.data(), pw, ph, B); size_t o = t.pixels.size(), row = size_t(ew) * B; t.pixels.resize(o + row * eh);
         for (uint32_t y = 0; y < eh; ++y) memcpy(&t.pixels[o + row * y], &tmp[size_t(y) * pw * B], row); t.mips.push_back({w, h, o, row, row * eh}); src += tiled * layers;
     }
@@ -74,6 +76,6 @@ std::optional<Texture> loadTexture(const Game& g, const Wad& w, const std::strin
     uint64_t h = textureHashFromName(n); if (h) { std::string pk; uint32_t gone = 0; auto b = g.streamedGnf(h, &pk, limit, &gone); if (!b.empty()) { auto t = decodeGnf(b, gone); if (int hd = w.find(n, ResType::TexHeader); hd >= 0) readSheet(w.data(size_t(hd)), t); t.name = n; t.hash = h; t.source = pk + ".texpack"; return t; } }
     int hd = w.find(n, ResType::TexHeader); if (hd < 0) return {}; int dt = -1; auto& E = w.entries();
     for (int k = hd - 1; k >= 0 && k >= hd - 4; --k) if (E[k].type == 0x80A1 && E[k].name == n) { dt = k; break; }
-    if (dt < 0) return {}; View H = w.data(size_t(hd)), D = w.data(size_t(dt)); auto gnf = H.sub(0x64, 0x100).copy(); gnf.insert(gnf.end(), D.p, D.p + D.n); auto t = decodeGnf(gnf); readSheet(H, t); t.name = n; t.hash = h; t.source = w.name() + ".wad"; return t;
+    if (dt < 0) return {}; View H = w.data(size_t(hd)), D = w.data(size_t(dt)); auto gnf = H.sub(0x64, 0x100).copy(); gnf.insert(gnf.end(), D.p, D.p + D.n); auto t = decodeGnf(gnf, 0, 1, 0, true); readSheet(H, t); t.name = n; t.hash = h; t.source = w.name() + ".wad"; return t;
 }
 }

@@ -1,5 +1,5 @@
 # Skeletons
-Object resource: u16 joint count at 0x0C, float parameter count at 0x12; offsets at 0x18 (GUIDs), 0x1C (matrices), 0x24 (names, 0x38 bytes each); 8-byte records at 0x28.
+Object resource: u16 joint count at 0x0C, float parameter count at 0x12; offsets at 0x18 (GUIDs; the joint names, 0x38 bytes each, end where these begin), 0x1C (matrices), 0x24 (float parameters); 8-byte records at 0x28. The float parameters take 60 bytes each: name (56) and `u32` id. They are numbers a clip moves besides the joints, in the order of its float channels (`sliderfloatchannels.neck_stretcher_l`, `..._breathphase`, `jochainjointleft1._tension`); Kratos has 123, Atreus 91.
 
 | Character | Joints |
 |---|---|

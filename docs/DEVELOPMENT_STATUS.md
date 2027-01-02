@@ -21,7 +21,7 @@
 | Cloth, hair and fur physics | done; see PHYSICS.md for what is original and what is ours |
 
 ## Tests
-`unit`: 1830 checks on synthetic data. `game`: 205 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
+`unit`: 1844 checks on synthetic data. `game`: 215 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
 
 ## Visual checks
 Kept locally in `evidence/`, which git ignores because the images show game assets.
