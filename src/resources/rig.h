@@ -27,12 +27,14 @@ class HelperRig {
 public:
     HelperRig() = default; HelperRig(std::vector<RigNode>, const Skeleton&);
     /// Moves the driven joints, and whatever hangs on them, in place. `world` holds the clip's pose, `values` its numbers (see Skeleton::values), `face` receives what goes to materials.
-    void apply(const Skeleton&, std::vector<M44>& world, const std::vector<float>* values = nullptr, std::vector<FaceWrinkles>* face = nullptr) const;
+    void apply(const Skeleton&, std::vector<M44>& world, const std::vector<float>* values = nullptr, std::vector<FaceWrinkles>* face = nullptr, std::vector<float>* all = nullptr /* receives every number of the graph, see slotOf */) const;
+    /// Where the output with this id stands among those numbers, -1 if no node has it.
+    int slotOf(uint32_t id) const { auto it = outs_.find(id); return it == outs_.end() ? -1 : it->second; }
     size_t size() const { return nodes_.size(); } const std::vector<RigNode>& nodes() const { return nodes_; } const std::vector<int>& driven() const { return driven_; }
     size_t unconnected = 0; std::vector<std::string> open; /* who asks, and for which value */ /* inputs whose source exists nowhere; the game reads them as 0 */ size_t damaged = 0; /* nodes that could not be read */
 private:
     struct Wire { int from = -1; int remap = -1; }; struct Map { float lo, hi, to, slope; }; struct Solver { int first = 0, samples = 0, inputs = 0, outputs = 0; std::vector<RigSample> s; std::vector<float> weight, base; };
-    std::vector<RigNode> nodes_; /* in the order they are worked out */ std::vector<int> slot_, wire_, solver_; std::vector<Wire> wires_; std::vector<Map> maps_; std::vector<Solver> solvers_; std::vector<int> driven_, below_; size_t values_ = 0, given_ = 0; /* slots, and where the clip's numbers stand in them */ bool faces_ = false;
+    std::vector<RigNode> nodes_; /* in the order they are worked out */ std::vector<int> slot_, wire_, solver_; std::vector<Wire> wires_; std::vector<Map> maps_; std::vector<Solver> solvers_; std::vector<int> driven_, below_; size_t values_ = 0, given_ = 0; /* slots, and where the clip's numbers stand in them */ bool faces_ = false; std::unordered_map<uint32_t, int> outs_;
 };
 /// The graph that belongs to the skeleton entry `object`: its nodes stand right before it. Null when there is none.
 std::shared_ptr<const HelperRig> loadRig(const Wad&, size_t object, const Skeleton&);

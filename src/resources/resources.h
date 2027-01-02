@@ -26,7 +26,7 @@ struct SubMesh {
     std::vector<V3> pos, nrm; std::vector<V4> tan; std::array<std::vector<V2>, 4> uv; std::vector<V4> color, tint, leaf; /* leaf: offset to the point a leaf turns about, and how far it bends */ std::vector<uint8_t> secondFrame; /* packed turn from the first texture set's tangent to the second's */ std::vector<std::array<uint16_t, 4>> joints; std::vector<V4> weights; /* as in the file, never changed */ std::vector<V4> hair; /* GodForge's own: two hair joints, the first one's share, and how far the point swings with them on top of its weights */ std::vector<uint32_t> indices;
     bool skinned() const { return !joints.empty(); } std::string dataSource, error;
 };
-struct Mesh { std::string name; std::vector<SubMesh> parts; std::vector<std::string> poseDrivers; uint32_t groupCount = 0; };
+struct Mesh { std::string name; std::vector<SubMesh> parts; std::vector<std::string> poseDrivers; uint32_t groupCount = 0; std::shared_ptr<const class ShapeSet> shapes; /* see shapes.h; null when it has none */ std::string shapeError; };
 /// decodeVertices=false reads only the definition records (fast listing).
 Mesh loadMesh(const Game&, const Wad&, size_t mgEntry, bool decodeVertices = true);
 Mesh decodeMeshDefinition(View def);

@@ -1,4 +1,5 @@
 #include "rig.h"
+#include "shapes.h"
 #include <algorithm>
 namespace gf {
 static uint32_t typeSize(uint8_t t) { switch (t) { case 0: return 4; case 1: case 4: case 6: case 7: return 2; case 2: case 3: return 4; case 8: case 10: return 1; default: throw ParseError("unknown vertex data type " + std::to_string(t)); } }
@@ -63,6 +64,7 @@ Mesh loadMesh(const Game& g, const Wad& w, size_t mg, bool verts) {
     for (int k = int(mg) - 1; k >= 0 && k >= int(mg) - 8; --k) if (E[k].type == 0x8198 && E[k].name == e.name + "_gpu") { gpu = k; break; }
     if (gpu < 0) for (size_t k = 0; k < E.size(); ++k) if (E[k].type == 0x8198 && E[k].name == e.name + "_gpu") { gpu = int(k); break; }
     for (auto& s : m.parts) try { if (s.streamHash) { std::string pk; if (auto v = g.streamedMesh(s.streamHash, &pk)) { s.dataSource = pk + ".lodpack"; decodeSubMeshVertices(s, d, *v); continue; } } if (gpu < 0) throw ParseError("vertex data not found"); s.dataSource = w.name() + ".wad"; decodeSubMeshVertices(s, d, w.data(size_t(gpu))); } catch (const std::exception& x) { s.error = x.what(); s.pos.clear(); s.indices.clear(); }
+    if (const uint32_t at = d.at<uint32_t>(0x40); at && gpu >= 0) try { m.shapes = std::make_shared<ShapeSet>(decodeShapes(d.sub(at, d.n - at), w.data(size_t(gpu)))); } catch (const std::exception& x) { m.shapeError = x.what(); }
     return m;
 }
 int Skeleton::find(std::string_view n) const { for (size_t i = 0; i < bones.size(); ++i) if (bones[i].name == n) return int(i); return -1; }
@@ -84,7 +86,7 @@ std::vector<ModelDef> listModels(const Wad& w) {
     return r;
 }
 Model loadModel(const Game& g, const std::string& wn, const std::string& n) {
-    auto w = g.wad(wn); for (auto& d : listModels(*w)) if (lower(d.name) == lower(n)) { Model m; m.def = d; if (d.mg < 0) throw std::runtime_error("model has no mesh group: " + n); m.mesh = loadMesh(g, *w, size_t(d.mg)); if (d.go >= 0) { m.skeleton = decodeSkeleton(w->data(size_t(d.go)), d.name); m.rig = loadRig(*w, size_t(d.go), m.skeleton); } return m; }
+    auto w = g.wad(wn); for (auto& d : listModels(*w)) if (lower(d.name) == lower(n)) { Model m; m.def = d; if (d.mg < 0) throw std::runtime_error("model has no mesh group: " + n); m.mesh = loadMesh(g, *w, size_t(d.mg)); if (d.go >= 0) { m.skeleton = decodeSkeleton(w->data(size_t(d.go)), d.name); m.rig = loadRig(*w, size_t(d.go), m.skeleton); if (m.rig && m.mesh.shapes) { auto s = std::make_shared<ShapeSet>(*m.mesh.shapes); s->connect(*m.rig); m.mesh.shapes = std::move(s); } } return m; }
     throw std::runtime_error("model '" + n + "' not found in " + wn);
 }
 }

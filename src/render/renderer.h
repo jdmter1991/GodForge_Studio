@@ -6,6 +6,7 @@
 #include "resources/particles.h"
 #include "resources/resources.h"
 #include "resources/rig.h"
+#include "resources/shapes.h"
 #include <functional>
 #include <d3d11_4.h>
 #include <set>
@@ -29,8 +30,8 @@ struct GpuMaterial { std::vector<uint64_t> keys; DepthStage cut; DepthStage glas
     bool flows = false; /* its original shader moves with time */ std::shared_ptr<const MaterialMotion> motion; /* values that change by themselves */ Material mat; ShaderInfo info; ShadingSource source = ShadingSource::Fallback; std::string shaderName, note; Com<ID3D11PixelShader> ps; Com<ID3D11VertexShader> vs, vsBake; Com<ID3D11InputLayout> il; std::map<uint32_t, std::string> slotNames;
     std::vector<std::shared_ptr<GpuTexture>> textures; std::vector<uint8_t> constants; std::array<ID3D11ShaderResourceView*, 128> srvs{}; float custom[4] = {.65f, 0, .1f, 0}; int customHas[4] = {}; std::optional<MaterialOverride> replaced;
 };
-struct GpuPart { Com<ID3D11Buffer> vb, ib; uint32_t indexCount = 0, vertexCount = 0; int group = 0, lod = 0, part = 0; uint32_t material = 0; bool visible = true; bool skinned = false; uint16_t bone = 0; std::string label; Com<ID3D11Buffer> instBuf; Com<ID3D11ShaderResourceView> instSrv; uint32_t instances = 0, capacity = 0; bool castsShadow = true, mainView = true, sways = false; V3 mid; float reach = 0; /* centre and radius at rest */ std::vector<M44> at; /* placements, for sorting see-through parts */ };
-struct RenderModel { std::vector<FaceWrinkles> wrinkles; /* of the present pose */ Model model; std::vector<GpuPart> parts; std::vector<std::shared_ptr<GpuMaterial>> materials; std::vector<M44> skin; Com<ID3D11Buffer> boneBuf; Com<ID3D11ShaderResourceView> boneSrv; M44 placement; bool enabled = true; bool backdrop = false; /* far scenery hung around a level: the level's light probes do not belong to it */ int presser = -2, pusher = -2; /* the materials whose meshes press deep snow and push plants aside; -1: none, -2: not looked up */ bool instanced = false; /* level geometry: every part carries its own list of placements */ };
+struct GpuPart { Com<ID3D11Buffer> vb, ib; uint32_t indexCount = 0, vertexCount = 0; int group = 0, lod = 0, part = 0; uint32_t material = 0; bool visible = true; bool skinned = false; uint16_t bone = 0; std::string label; Com<ID3D11Buffer> instBuf; Com<ID3D11ShaderResourceView> instSrv; uint32_t instances = 0, capacity = 0; bool castsShadow = true, mainView = true, sways = false; V3 mid; float reach = 0; /* centre and radius at rest */ std::vector<M44> at; /* placements, for sorting see-through parts */ std::vector<Vertex> rest; /* kept for parts that change shape */ uint64_t shaped = 0; /* which shapes its points show now */ uint32_t draw = 0; };
+struct RenderModel { std::vector<FaceWrinkles> wrinkles; /* of the present pose */ std::vector<std::vector<ShapeUse>> shapes; /* likewise, per shape group */ Model model; std::vector<GpuPart> parts; std::vector<std::shared_ptr<GpuMaterial>> materials; std::vector<M44> skin; Com<ID3D11Buffer> boneBuf; Com<ID3D11ShaderResourceView> boneSrv; M44 placement; bool enabled = true; bool backdrop = false; /* far scenery hung around a level: the level's light probes do not belong to it */ int presser = -2, pusher = -2; /* the materials whose meshes press deep snow and push plants aside; -1: none, -2: not looked up */ bool instanced = false; /* level geometry: every part carries its own list of placements */ };
 struct Camera { V3 target{0, 1, 0}; float yaw = .35f, pitch = .08f, dist = 3, fov = 35; bool ortho = false; float nearZ = 0, farZ = 0; /* 0: chosen from the distance */ V3 eye() const; M44 view() const; M44 proj(float aspect) const; };
 /// Channels 0..7 of the original characterFX buffer, named from the head shader's blend results.
 struct CharacterFx { float mud = 0, snow = 0, blood = 0, fire = 0, frost = 0, poison = 0, shock = 0, wet = 0; };
@@ -65,7 +66,7 @@ public:
     std::shared_ptr<RenderModel> upload(Model m); std::shared_ptr<GpuMaterial> material(const std::string& wad, const std::string& name); std::shared_ptr<GpuTexture> texture(const std::string& wad, const std::string& name);
     /// Replaces (or, with nullopt, restores) a material everywhere it is used.
     void overrideMaterial(const std::string& wad, const std::string& name, const std::optional<MaterialOverride>&); std::shared_ptr<GpuTexture> imageTexture(const fs::path&, bool srgb);
-    void updateSkin(RenderModel&, const std::vector<M44>& world); void trim(); /* frees textures and materials nothing on screen uses any more */ void setInstances(GpuPart&, const std::vector<M44>&);
+    void updateSkin(RenderModel&, const std::vector<M44>& world); void reshape(RenderModel&); /* brings the visible parts into the shapes of the pose */ void trim(); /* frees textures and materials nothing on screen uses any more */ void setInstances(GpuPart&, const std::vector<M44>&);
     std::map<std::string, std::string> materialHomes; /* material -> archive, for materials an archive only refers to */
     size_t moving = 0; /* how often the last picture used one */ float clock = 0; /* seconds for materials that move by themselves, such as running water */
     float memoryUse() const; /* share of the video memory Windows grants this program; 0 when unknown */

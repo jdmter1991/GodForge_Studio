@@ -43,4 +43,4 @@ Driver: `S * Rx * Ry * Rz + T` replaces the joint's matrix in its parent. Furthe
 ## Open
 - Not compared with the running game.
 - Baldur asks for `lip_stretcher_r` three times, which his skeleton does not have; it reads 0. The four trolls looked at have 12 such inputs each.
-- Exported maps hold the face at rest. The folds that the game adds by moving single points of a mesh (`blendshape*.hlsl`) are not read.
+- Exported maps hold the face at rest. Point-by-point shapes are described in MESH_SHAPES.md.

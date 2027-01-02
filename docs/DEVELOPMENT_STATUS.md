@@ -18,10 +18,11 @@
 | Neighboring areas, mirrored surroundings | done; reflections not compared with the running game |
 | Level export (GLB) | done; opened in Blender 4.1 |
 | Helper joints of armor, belts and muscles | done; see RIG_NODES.md |
+| Point-by-point mesh shapes (faces, sleeves, shoulders) | done in the viewport and renders, not in exports; see MESH_SHAPES.md |
 | Cloth, hair and fur physics | done; see PHYSICS.md for what is original and what is ours |
 
 ## Tests
-`unit`: 1844 checks on synthetic data. `game`: 215 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
+`unit`: 1865 checks on synthetic data. `game`: 223 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
 
 ## Visual checks
 Kept locally in `evidence/`, which git ignores because the images show game assets.

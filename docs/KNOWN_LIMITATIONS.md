@@ -4,6 +4,7 @@
 - Cloth uses the game's grids and settings with GodForge's own formulas; hair and fur motion is entirely ours. Cloth was compared with the game's baked cutscenes, not with the running game. Fast moves can stretch it briefly, and it does not collide with weapons. See PHYSICS.md.
 - In Jedi Academy, cloth and hair move only with the original-rig profile (608 bones for Kratos), which has not been tested in a running engine. The other profiles keep them rigid.
 - The joints of armor, straps and muscles are driven by the game's own node graph (RIG_NODES.md), not compared with the running game. The same graph brings out the face wrinkles; exported maps show the face at rest.
+- Meshes change shape point by point with pose and expression (MESH_SHAPES.md). Exports hold the resting mesh without these shapes; not compared with the running game.
 - Hand poses are chosen by a rule of our own, since the game picks them at run time; Thor's hammer is not attached; transparent eye layers are not drawn.
 - Enemies and other characters keep several variants, cut versions and distant versions in one model, and the game's scripts choose between them. The Variant menu sorts them by the names of their branches in the skeleton; which one a given place in the game uses is not decoded. The deer shows all its antlers at once.
 - The animals of Atreus' runic arrows and the visions in Helheim are drawn by the game only as light or smoke. They are shown in plain grey.
