@@ -11,11 +11,17 @@ float4x4 boneM(uint j) { BoneRows b = gBones[j]; return float4x4(b.r0, b.r1, b.r
 // How one plant leans right now, as the game's windleaves shader writes it; the names are the original ones.
 struct Plant { float3 leafSwayLag; float bend; float3 offsetA; float useWindAtPivot; float3 offsetB; float phaseLerp; float3 densityLevel; float stretchiness; float3 densityLevelBlend; float treeBend; float3 rotationPivotMask; float treeHeight; float3 treeSway; float treeWeightScale; float3 leafSway; float leafWiggleScale; float4 adjust, spare; };
 StructuredBuffer<Plant> gPlants : register(t2); Texture3D<float4> gAir : register(t3); SamplerState gAirS : register(s0);
+// How far down bodies have pressed the plants, seen from above: R lowest height, A a height that climbs back 0.4 m a second since. See Renderer::pushPlants.
+Texture2D<float4> gPush : register(t4); SamplerState gPushS : register(s1); cbuffer Push : register(b1) { float4 gPushU, gPushV, gPushBase; };
+float4 pushAt(float3 p) { return gPush.SampleLevel(gPushS, float2(dot(float4(p, 1), gPushU), dot(float4(p, 1), gPushV)), 0) + gPushBase.x; }
+float3 pushed(float3 at, float2 k) {
+  if (!(gPushBase.y > 0) || !(k.x > 0)) return 0; float2 h = pushAt(at).xw; float3 g = float3(pushAt(at + float3(.15, 0, 0)).x - h.x, 0, pushAt(at + float3(0, 0, .15)).x - h.x)/.15; g.y = length(g.xz) + 1e-4;
+  float low = min(h.x, h.y), t = (h.y - low)*2.5; return normalize(g)*float3(1, 0, 1)*(saturate((at.y + k.x - low)/k.x)*k.x*cos(t*k.y*10)/(1 + t*t*t)); }
 float3 airAt(float3 p, float3 o, float3 b) { float3 r = (b*.5+.5)*(gAir.SampleLevel(gAirS, p+o, 0).xyz*2-1); r += b*.5*(gAir.SampleLevel(gAirS, p*2+o, 0).xyz*2-1); r += (1-b*.5)*(gAir.SampleLevel(gAirS, p*.5+o, 0).xyz*2-1); r += (.5-b*.5)*(gAir.SampleLevel(gAirS, p*.25+o, 0).xyz*2-1); return r*.5; }
-float3 sway(float3 wp, float3 p, float4x4 m, float4 leaf, float plant) {
+float3 sway(float3 wp, float3 p, float4x4 m, float4 leaf, float plant, bool gives) {
   Plant P = gPlants[uint(plant+.5)]; if (!(P.treeHeight > 0)) return wp; float3 k = P.rotationPivotMask, root = m[3].xyz, pivot = mul(float4(k*(leaf.xyz*min(k.x, min(k.y, k.z)) + p), 1), m).xyz;
   float w = leaf.w > 0 ? pow(leaf.w, P.bend) : 0, tree = pow(max(length(p), 1e-6)/P.treeHeight, P.treeBend)*P.treeWeightScale, arm = length(wp-pivot);
-  float3 q = wp + (P.leafSway - tree*P.leafSwayLag)*w, at = lerp(q, pivot, P.useWindAtPivot)*P.densityLevel; q += w*P.leafWiggleScale*lerp(airAt(at, P.offsetA, P.densityLevelBlend), airAt(at, P.offsetB, P.densityLevelBlend), P.phaseLerp);
+  float3 q = wp + (P.leafSway - tree*P.leafSwayLag)*w, at = lerp(q, pivot, P.useWindAtPivot)*P.densityLevel; if (gives) q += w*pushed(pivot, P.adjust.xy); q += w*P.leafWiggleScale*lerp(airAt(at, P.offsetA, P.densityLevelBlend), airAt(at, P.offsetB, P.densityLevelBlend), P.phaseLerp);
   if (max(k.x, max(k.y, k.z)) > -.1) { float3 d = q-pivot; q = lerp(pivot + d*rsqrt(max(dot(d, d), 1e-12))*arm, q, P.stretchiness); }
   float3 t = q + tree*P.treeSway - root; return root + t*rsqrt(max(dot(t, t), 1e-12))*length(q-root); }
 float4x4 skinM(VIn i, out float plant) { plant = 0; float4x4 m = boneM(i.j.x)*i.w.x + boneM(i.j.y)*i.w.y + boneM(i.j.z)*i.w.z + boneM(i.j.w)*i.w.w; if (gMode.y) { BoneRows b = gInstances[i.inst]; plant = b.r0.w; m = mul(m, float4x4(float4(b.r0.xyz, 0), b.r1, b.r2, b.r3)); } return m; }

@@ -128,10 +128,10 @@ void Renderer::renderScene(const std::vector<std::shared_ptr<RenderModel>>& ms, 
 // Same shaders here, for the whole level instead of around the player. Pressed snow stays pressed until resetSnow.
 // Bodies keep the lower value and the limit the higher one (inferred: the program sets their blend states, not the material).
 /// Materials are loaded when something of them is first drawn, which these never are: only their shader names are read here.
-int Renderer::presser(RenderModel& r) {
-    if (r.presser != -2) return r.presser; r.presser = -1; auto w = game_.wad(r.model.def.wad);
-    for (size_t i = 0; i < r.materials.size() && i < r.model.def.materials.size(); ++i) { const int e = w->find(r.model.def.materials[i], ResType::Material); if (e < 0) continue; auto m = decodeMaterial(*w, size_t(e)); if (std::any_of(m.shaders.begin(), m.shaders.end(), [](auto& s) { return s.name.find("mesh_to_perm_ps_00000a06") != s.name.npos; })) { if (!r.materials[i]) r.materials[i] = material(r.model.def.wad, r.model.def.materials[i]); if (r.materials[i]->glass.ps) r.presser = int(i); break; } }
-    return r.presser;
+int Renderer::presser(RenderModel& r, bool plants) {
+    int& known = plants ? r.pusher : r.presser; if (known != -2) return known; known = -1; auto w = game_.wad(r.model.def.wad);
+    for (size_t i = 0; i < r.materials.size() && i < r.model.def.materials.size(); ++i) { const int e = w->find(r.model.def.materials[i], ResType::Material); if (e < 0) continue; auto m = decodeMaterial(*w, size_t(e)); if (std::any_of(m.shaders.begin(), m.shaders.end(), [&](auto& s) { return s.name.find(plants ? "windadjust_customrt_ps" : "mesh_to_perm_ps_00000a06") != s.name.npos; })) { if (!r.materials[i]) r.materials[i] = material(r.model.def.wad, r.model.def.materials[i]); if (r.materials[i]->glass.ps) known = int(i); break; } }
+    return known;
 }
 void Renderer::buildSnow(const std::vector<SnowFeed>* feeds, const std::vector<std::shared_ptr<RenderModel>>* bodies) {
     std::vector<const void*> key; if (feeds) for (auto& f : *feeds) key.push_back(f.model.get()); const bool fresh = key != snowKey_; if (fresh) { snowKey_ = key; snowReady_ = false; snowPose_.clear(); } if (key.empty() || (!fresh && !snowReady_)) return; liveInfo_.clear();
@@ -153,7 +153,6 @@ void Renderer::buildSnow(const std::vector<SnowFeed>* feeds, const std::vector<s
     snowDraw_ = false; passBuffers_.clear(); ctx_->PSSetShaderResources(0, 128, nul); ctx_->OMSetRenderTargets(0, nullptr, nullptr); snowReady_ = true; snowView_ = view; snowX_ = X; snowZ_ = Z;
 }
 // The maps are told apart by the ids in their definitions (MTL_… of 453 bytes). kSnowHeights and kSnowDetail are filled by buildSnow.
-static constexpr Guid liveId(uint32_t a, uint32_t b, uint32_t c, uint32_t d) { Guid g{}; const uint32_t v[4] = {a, b, c, d}; for (size_t i = 0; i < 16; ++i) g[i] = uint8_t(v[i / 4] >> (8 * (i % 4))); return g; }
 static constexpr Guid kSnowHeights = liveId(0x242175BF, 0x24B97CE8, 0xD35C6272, 0xC8D0675E), kSnowDetail = liveId(0x36E1EB0F, 0x82E7E2A2, 0x3530CD3B, 0x7E9E6A32), kWaveHeights = liveId(0x3F78A9B3, 0x0D89A77B, 0xEF28ABC2, 0x50DBF9FD), kWaterMasks = liveId(0x4A92B57F, 0x1B66ED2C, 0xE87CC51D, 0x09BE2211);
 Renderer::LiveTarget* Renderer::liveMap(const Guid& id, const std::string& wad) {
     for (const std::string& w : {wad, std::string("waterglobal"), std::string("snowglobal"), std::string("r_perm")}) { if (auto i = live_.find(id); i != live_.end()) return &i->second; if (w.empty() || !liveSeen_.insert(w).second) continue; try { for (auto& d : liveMaps(*game_.wad(w))) live_[d.id].def = d; } catch (const std::exception&) {} /* an archive this copy of the game lacks */ }
@@ -161,14 +160,14 @@ Renderer::LiveTarget* Renderer::liveMap(const Guid& id, const std::string& wad) 
 }
 ID3D11ShaderResourceView* Renderer::liveTexture(const Guid& id, const std::string& wad) {
     if (id == kSnowDetail) return hard_ && bakeSnow ? snowBake_.Get() : snowReady_ && !hard_ /* baking: covered everywhere */ ? snowMap_.srv.Get() : snowEven_.Get();
-    if (id == kSnowHeights && snowDraw_) return snowPerm_.srv.Get(); auto* m = liveMap(id, wad); if (!m) return nullptr; if (m->ready && !hard_) return m->tex.srv.Get();
+    if (id == kSnowHeights && snowDraw_) return snowPerm_.srv.Get(); if (id == kWindAdjust && pushDraw_) return push_.map[push_.now ^ 1].srv.Get(); auto* m = liveMap(id, wad); if (!m) return nullptr; if (m->ready && !hard_) return m->tex.srv.Get();
     if (!m->plain) { D3D11_TEXTURE2D_DESC d{1, 1, 1, 1, DXGI_FORMAT_R32G32B32A32_FLOAT, {1, 0}, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, 0}; D3D11_SUBRESOURCE_DATA in{m->def.clear, 16, 16}; Com<ID3D11Texture2D> t; hr(dev_->CreateTexture2D(&d, &in, &t), "live map color"); hr(dev_->CreateShaderResourceView(t.Get(), nullptr, &m->plain), "live map color view"); }
     return m->plain.Get();
 }
 /// Where each of the eight maps of a material lies in the world, as the shaders expect it: position to texture coordinates.
 ID3D11ShaderResourceView* Renderer::liveInfo(const Material& mat) {
     if (hard_) return rtInfo_.Get(); auto& out = liveInfo_[mat.maps]; if (out) return out.Get(); std::vector<float> v;
-    for (auto& id : mat.maps) { const M44* vp = nullptr; if (id == kSnowDetail || id == kSnowHeights) { if (snowReady_ || snowDraw_) vp = &snowVp_; } else if (auto i = live_.find(id); i != live_.end() && i->second.ready) vp = &i->second.vp;
+    for (auto& id : mat.maps) { const M44* vp = nullptr; if (id == kSnowDetail || id == kSnowHeights) { if (snowReady_ || snowDraw_) vp = &snowVp_; } else if (id == kWindAdjust && pushDraw_) vp = &push_.pastVp; else if (auto i = live_.find(id); i != live_.end() && i->second.ready) vp = &i->second.vp;
         if (vp) { auto& p = vp->m; const float m[16] = {p[0][0] * .5f, p[1][0] * .5f, p[2][0] * .5f, p[3][0] * .5f + .5f, p[0][1] * -.5f, p[1][1] * -.5f, p[2][1] * -.5f, .5f - p[3][1] * .5f, 0, 0, 0, 0, 0, 0, 0, 1}; v.insert(v.end(), m, m + 16); } else { const float m[16] = {1 / 64.f, 0, 0, .5f, 0, 0, 1 / 64.f, .5f, 0, 0, 0, 0, 0, 0, 0, 1}; v.insert(v.end(), m, m + 16); } }
     D3D11_BUFFER_DESC q{UINT(v.size() * 4), D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0, D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, 64}; D3D11_SUBRESOURCE_DATA in{v.data(), 0, 0}; Com<ID3D11Buffer> b; hr(dev_->CreateBuffer(&q, &in, &b), "live map places"); hr(dev_->CreateShaderResourceView(b.Get(), nullptr, &out), "live map places view"); return out.Get();
 }

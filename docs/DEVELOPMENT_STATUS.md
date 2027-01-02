@@ -14,12 +14,13 @@
 | Lossless package | done, tamper check tested |
 | Levels in the viewport | done for the tested ones, with lights, seasons, haze, sky, decals, mist, waves, particles and ribbons |
 | Walking through a level, trail in the snow | done for all five characters, on the game's own collision, with the walls scripts switch |
+| Plants leaning away from bodies | done with the game's own map and shaders; not compared with the running game |
 | Neighboring areas, mirrored surroundings | done; reflections not compared with the running game |
 | Level export (GLB) | done; opened in Blender 4.1 |
 | Cloth, hair and fur physics | done; see PHYSICS.md for what is original and what is ours |
 
 ## Tests
-`unit`: 1247 checks on synthetic data. `game`: 170 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
+`unit`: 1247 checks on synthetic data. `game`: 182 checks over the five characters and one level, sampling 2,655 clips. Last run: all passed.
 
 ## Visual checks
 Kept locally in `evidence/`, which git ignores because the images show game assets.

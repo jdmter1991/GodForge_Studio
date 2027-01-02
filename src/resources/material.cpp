@@ -21,7 +21,7 @@ Material decodeMaterial(const Wad& w, size_t i) {
 }
 LiveMap decodeLiveMap(View d, std::string name) {
     if (d.at<uint16_t>(0) != 10 || d.at<uint16_t>(2) != 3) throw ParseError("not a live map"); LiveMap m; m.name = std::move(name);
-    for (size_t k = 0; k < 4; ++k) { m.clear[k] = d.at<float>(0x90 + 4 * k); if (!std::isfinite(m.clear[k])) throw ParseError("live map color"); } m.w = d.at<uint16_t>(0x184); m.h = d.at<uint16_t>(0x186); m.area = {d.at<float>(0x188), d.at<float>(0x18C), d.at<float>(0x190)};
+    for (size_t k = 0; k < 4; ++k) { m.clear[k] = d.at<float>(k < 3 ? 0x90 + 4 * k : 0xA0); if (!std::isfinite(m.clear[k])) throw ParseError("live map color"); } m.w = d.at<uint16_t>(0x184); m.h = d.at<uint16_t>(0x186); m.area = {d.at<float>(0x188), d.at<float>(0x18C), d.at<float>(0x190)};
     if (!m.w || !m.h || m.w > 8192 || m.h > 8192 || !(m.area.x > 0 && m.area.x < 1e5f) || !(m.area.z > 0 && m.area.z < 1e5f)) throw ParseError("live map size");
     std::string hex; for (size_t k = 0; k < 36; ++k) { const char c = char(d.at<uint8_t>(0x1A0 + k)); if (c == '-') continue; if (!std::isxdigit(static_cast<unsigned char>(c))) throw ParseError("live map id"); hex += c; } if (hex.size() != 32) throw ParseError("live map id");
     for (size_t k = 0; k < 4; ++k) { const uint32_t v = uint32_t(std::stoul(hex.substr(8 * k, 8), nullptr, 16)); memcpy(m.id.data() + 4 * k, &v, 4); } return m;
